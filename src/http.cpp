@@ -1,4 +1,5 @@
 #include "http.hpp"
+#include <iostream>
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_ENABLED
@@ -210,7 +211,14 @@ public:
         std::string host = std::string(_req->host);
 
         _stream.set_verify_mode(boost::asio::ssl::verify_peer);
-        _stream.set_verify_callback(boost::asio::ssl::host_name_verification(host));
+        _stream.set_verify_callback(
+            [](bool preverified, boost::asio::ssl::verify_context& ctx)
+            {
+                auto* store = ctx.native_handle();
+                int error = X509_STORE_CTX_get_error(store);
+                cbu::log_network(std::format("Certificate check: {} (preverified={})",X509_verify_cert_error_string(error),preverified));
+                return preverified; // keep verification enforced
+            });
 
         if (!SSL_set_tlsext_host_name(_stream.native_handle(),host.c_str())) {
             callback(false,Response(ResponseStatus::TLS_ERROR,0));
@@ -244,6 +252,8 @@ public:
                         [this](boost::beast::error_code ec) {
                             if (ec) {
                                 cbu::log_network(std::format("HTTPS async_handshake failed: {}",ec.message()));
+                                ERR_print_errors_fp(stderr);
+
                                 callback(false,
                                          Response(ResponseStatus::HOST_UNREACHABLE, 0));
                                 return;

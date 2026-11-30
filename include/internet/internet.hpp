@@ -1,12 +1,17 @@
 #pragma once
 
 #include "get_enabled_modules.hpp"
+#include "logger.hpp"
 #ifdef CBU_INTERNET_ENABLED
 
 #include <boost/asio.hpp>
 #include <boost/optional.hpp>
 #include <boost/asio/ssl.hpp>
 #include <thread>
+#include <openssl/ssl.h>
+#include <openssl/store.h>
+#include <openssl/x509.h>
+
 
 namespace cbu {
     class IoRunner {
@@ -51,6 +56,17 @@ namespace cbu {
         }
         IoRunner() : ssl_(boost::asio::ssl::context::tls_client) {
             ssl_.set_default_verify_paths();
+            ssl_.set_verify_mode(boost::asio::ssl::verify_peer);
+
+            SSL_CTX* ssl_ctx = ssl_.native_handle();
+#ifdef _WIN32
+            if (SSL_CTX_load_verify_store(ssl_ctx, "org.openssl.winstore:") != 1) {
+                // Drain and log the OpenSSL error queue here.
+                throw std::runtime_error("Failed to load Windows trust store");
+            }
+
+            ssl_.set_verify_mode(boost::asio::ssl::verify_peer);
+#endif
         }
 
     private:
