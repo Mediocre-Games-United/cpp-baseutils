@@ -83,8 +83,8 @@ void HTTP::callback(bool success,Response res) {
     _res.reset(new Response(res));
     _res_success = success;
 
-    if (!success) cbu::log_verbose(std::format("HTTP Request failed"));
-    else cbu::log_verbose(std::format("HTTP Request succesful in {}",os_format_time(res.request_time)));
+    if (!success) cbu::log_network(std::format("HTTP Request failed"));
+    else cbu::log_network(std::format("HTTP Request succesful in {}",os_format_time(res.request_time)));
 }
 void HTTP::poll() {
     std::lock_guard lock(state_lock);
@@ -103,6 +103,7 @@ inline U16 get_port(U16 og,U16 ov) {
 void HTTP::GetRequest::http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) {
     boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
         if (ec) {
+            cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));
             fail(false,Response(ResponseStatus::CONNECTION_CLOSED,0));
 
             return;
@@ -114,6 +115,7 @@ void HTTP::GetRequest::http_write_async(boost::beast::tcp_stream &stream,func<vo
 void HTTP::GetRequest::https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) {
     boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
         if (ec) {
+            cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));
             fail(false,Response(ResponseStatus::CONNECTION_CLOSED,0));
 
             return;
@@ -126,6 +128,7 @@ void HTTP::GetRequest::https_write_async(boost::asio::ssl::stream<boost::beast::
 void HTTP::PostRequest::http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) {
     boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
         if (ec) {
+            cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));
             fail(false,Response(ResponseStatus::CONNECTION_CLOSED,0));
 
             return;
@@ -137,6 +140,7 @@ void HTTP::PostRequest::http_write_async(boost::beast::tcp_stream &stream,func<v
 void HTTP::PostRequest::https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) {
     boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
         if (ec) {
+            cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));
             fail(false,Response(ResponseStatus::CONNECTION_CLOSED,0));
 
             return;
@@ -157,6 +161,7 @@ public:
         timer.set_baseline();
         _resolver.async_resolve(std::string(_req.get()->host),std::format("{}",get_port(80,_req.get()->port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
             if (ec) {
+                cbu::log_network(std::format("HTTP async_resolve failed: {}",ec.message()));
                 callback(false,Response(ResponseStatus::DNS_FAILURE,0));
 
                 return;
@@ -165,6 +170,7 @@ public:
             _stream.expires_after(std::chrono::seconds((U64) _req.get()->timeout));
             _stream.async_connect(res,[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type::endpoint_type) {
                 if (ec) {
+                    cbu::log_network(std::format("HTTP async_connect failed: {}",ec.message()));
                     callback(false,Response(ResponseStatus::HOST_UNREACHABLE,0));
 
                     return;
@@ -175,6 +181,7 @@ public:
                 },[this]() {
                     boost::beast::http::async_read(_stream,_buffer,_response,[this](boost::beast::error_code ec,SZ) {
                         if (ec) {
+                            cbu::log_network(std::format("HTTP async_read failed: {}",ec.message()));
                             callback(false,Response(ResponseStatus::INCOMPLETE_RESPONSE,0));
 
                             return;
@@ -212,6 +219,7 @@ public:
 
         _resolver.async_resolve(host,std::format("{}",get_port(443,_req->port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
             if (ec) {
+                cbu::log_network(std::format("HTTPS async_resolve failed: {}",ec.message()));
                 callback(false,Response(ResponseStatus::DNS_FAILURE,0));
                 return;
             }
@@ -225,6 +233,7 @@ public:
                 [this](boost::beast::error_code ec,
                        boost::asio::ip::tcp::resolver::results_type::endpoint_type) {
                     if (ec) {
+                        cbu::log_network(std::format("HTTPS async_connect failed: {}",ec.message()));
                         callback(false,
                                  Response(ResponseStatus::HOST_UNREACHABLE, 0));
                         return;
@@ -234,6 +243,7 @@ public:
                         boost::asio::ssl::stream_base::client,
                         [this](boost::beast::error_code ec) {
                             if (ec) {
+                                cbu::log_network(std::format("HTTPS async_handshake failed: {}",ec.message()));
                                 callback(false,
                                          Response(ResponseStatus::HOST_UNREACHABLE, 0));
                                 return;
@@ -249,6 +259,7 @@ public:
                                         _stream, _buffer, _response,
                                         [this](boost::beast::error_code ec, SZ) {
                                             if (ec) {
+                                                cbu::log_network(std::format("HTTPS async_read failed: {}",ec.message()));
                                                 callback(
                                                     false,
                                                     Response(ResponseStatus::INCOMPLETE_RESPONSE, 0));
@@ -281,6 +292,7 @@ HTTP *HTTP::get_schema(Schema sc,cb callback) {
     }
 }
 std::unique_ptr<HTTP> HTTP::get(Schema sc,GetRequest *req,cb callback) {
+    cbu::log_network("Sending GET Request");
     HTTP *r = get_schema(sc,callback);
     r->_req.reset(req);
     r->run_async();
@@ -290,6 +302,7 @@ std::unique_ptr<HTTP> HTTP::get(Schema sc,GetRequest *req,cb callback) {
     return std::move(ptr);
 }
 std::unique_ptr<HTTP> HTTP::post(Schema sc,PostRequest *req,string body,cb callback) {
+    cbu::log_network("Sending POST Request");
     HTTP *r = get_schema(sc,callback);
     r->_req.reset(req);
     r->run_async();

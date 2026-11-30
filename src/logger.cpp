@@ -138,6 +138,7 @@ void cbu::log_network(std::string txt) {
 
 void cbu::log_success(std::string txt) {
     CBU_LOGGER_ENABLED;
+
     LOGGER_GET_MUTEX;
     detail::print_log("\033[32;1m", "OK", txt);
 }
