@@ -1,6 +1,7 @@
 #pragma once
 
 #include "get_enabled_modules.hpp"
+#include "time.hpp"
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_ENABLED
 
@@ -48,14 +49,17 @@ namespace cbu {
         public:
             const ResponseStatus status;
             const U32 response_code;
+            mutable F64 request_time = 0;
+            void set_request_time(F64 t) { request_time = t; }
 
             Response(ResponseStatus status,U32 code);
-            Response(boost::beast::http::response<boost::beast::http::string_body> res);
+            Response(string host,string path,boost::beast::http::response<boost::beast::http::string_body> res);
         };
     protected:
         class Request : public RBase {
         public:
             Request(string host,string path,U16 port);
+            virtual ~Request() = default;
 
             const U16 port;
 
@@ -84,20 +88,28 @@ namespace cbu {
         };
 
         using cb = func<void(bool,Response)>;
-        static void get(Schema sc,GetRequest *req,cb callback);
-        static void post(Schema sc,PostRequest *req,string body,cb callback);
+        static std::unique_ptr<HTTP> get(Schema sc,GetRequest *req,cb callback);
+        static std::unique_ptr<HTTP> post(Schema sc,PostRequest *req,string body,cb callback);
+
+        void poll();
+        virtual ~HTTP();
     protected:
         static HTTP *get_schema(Schema sc,cb callback);
 
         HTTP(cb);
-        ~HTTP();
-        cb _callback;
+        cb _callback = NULL;
         void callback(bool,Response);
 
         virtual void run_async() = 0;
+        Timer timer{main_clock};
+
         boost::asio::ip::tcp::resolver _resolver;
         boost::beast::flat_buffer _buffer;
-        std::unique_ptr<Request> _req;
+        std::unique_ptr<Request> _req = NULL;
+
+        std::mutex state_lock;
+        bool _res_success;
+        std::unique_ptr<Response> _res = NULL;
         boost::beast::http::response<boost::beast::http::string_body> _response;
     };
 }

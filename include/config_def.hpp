@@ -7,6 +7,7 @@
 #define CMP_NAME "mgu"
 #define APP_NAME "<no app name found, define APP_NAME in config.hpp!>"
 #define APP_NAME_FULL "<no full app name found, define APP_NAME_FULL in config.hpp!>"
+#define APP_HTTP_USERAGENT (APP_NAME "/" VERSION_STRING)
 
 #define APP_ID          (CMP_NAME ":" APP_NAME)
 
