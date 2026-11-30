@@ -5,6 +5,7 @@
 
 #include <boost/asio.hpp>
 #include <boost/optional.hpp>
+#include <boost/asio/ssl.hpp>
 #include <thread>
 
 namespace cbu {
@@ -29,21 +30,32 @@ namespace cbu {
             thread_.join();
         }
 
-        boost::asio::io_context& context() {
+        boost::asio::io_context &context() {
             if (!thread_.joinable()) throw std::runtime_error("IOContext is not running!");
 
             return io_;
         }
-        operator boost::asio::io_context&() {
+        boost::asio::ssl::context &ssl() {
+            return ssl_;
+        }
+
+        operator boost::asio::io_context &() {
             return context();
+        }
+        operator boost::asio::ssl::context &() {
+            return ssl();
         }
 
         ~IoRunner() {
             stop();
         }
+        IoRunner() : ssl_(boost::asio::ssl::context::tls_client) {
+            ssl_.set_default_verify_paths();
+        }
 
     private:
         boost::asio::io_context io_;
+        boost::asio::ssl::context ssl_;
         using WorkGuard =
         boost::asio::executor_work_guard<boost::asio::io_context::executor_type>;
 
