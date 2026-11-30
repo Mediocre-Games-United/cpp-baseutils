@@ -1,0 +1,57 @@
+#pragma once
+
+#include "get_enabled_modules.hpp"
+#ifdef CBU_INTERNET_ENABLED
+
+#include <boost/asio.hpp>
+#include <boost/optional.hpp>
+#include <thread>
+
+namespace cbu {
+    class IoRunner {
+    public:
+        void start() {
+            if (thread_.joinable()) return;
+
+            io_.restart();
+            work_.emplace(boost::asio::make_work_guard(io_));
+
+            thread_ = std::thread([this] {
+                io_.run();
+            });
+        }
+
+        void stop() {
+            if (!thread_.joinable()) return;
+
+            work_.reset();
+            io_.stop();
+            thread_.join();
+        }
+
+        boost::asio::io_context& context() {
+            if (!thread_.joinable()) throw std::runtime_error("IOContext is not running!");
+
+            return io_;
+        }
+        operator boost::asio::io_context&() {
+            return context();
+        }
+
+        ~IoRunner() {
+            stop();
+        }
+
+    private:
+        boost::asio::io_context io_;
+        using WorkGuard =
+        boost::asio::executor_work_guard<boost::asio::io_context::executor_type>;
+
+        boost::optional<WorkGuard> work_;
+        std::thread thread_;
+    };
+
+    extern IoRunner internet_io;
+}
+
+#endif
