@@ -91,7 +91,16 @@ public:
                     callback(res,resp);
                 },[this]() {
                     boost::beast::http::async_read(_stream,_buffer,_response,[this](boost::beast::error_code ec,SZ) {
+                        if (ec) {
+                            callback(false,Response(ResponseStatus::INCOMPLETE_RESPONSE,0));
 
+                            return;
+                        }
+
+                        callback(true,_response);
+
+                        boost::beast::error_code ignored;
+                        boost::system::error_code sys = _stream.socket().shutdown(boost::asio::ip::tcp::socket::shutdown_both,ignored);
                     });
                 });
             });
@@ -123,15 +132,15 @@ HTTP *HTTP::get_schema(Schema sc,cb callback) {
         }
     }
 }
-void HTTP::get(Schema sc,std::unique_ptr<GetRequest> req,cb callback) {
+void HTTP::get(Schema sc,GetRequest *req,cb callback) {
     HTTP *r = get_schema(sc,callback);
-    r->_req = std::move(req);
+    r->_req.reset(req);
 
     r->run_async();
 }
-void HTTP::post(Schema sc,std::unique_ptr<PostRequest> req,string body,cb callback) {
+void HTTP::post(Schema sc,PostRequest *req,string body,cb callback) {
     HTTP *r = get_schema(sc,callback);
-    r->_req = std::move(req);
+    r->_req.reset(req);
 
     r->run_async();
 }

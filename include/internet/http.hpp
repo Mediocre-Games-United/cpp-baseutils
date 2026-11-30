@@ -43,12 +43,14 @@ namespace cbu {
         protected:
             RBase(string host,string path);
         };
+    public:
         class Response : public RBase {
         public:
             const ResponseStatus status;
             const U32 response_code;
 
             Response(ResponseStatus status,U32 code);
+            Response(boost::beast::http::response<boost::beast::http::string_body> res);
         };
     protected:
         class Request : public RBase {
@@ -82,8 +84,8 @@ namespace cbu {
         };
 
         using cb = func<void(bool,Response)>;
-        static void get(Schema sc,std::unique_ptr<GetRequest> req,cb callback);
-        static void post(Schema sc,std::unique_ptr<PostRequest> req,string body,cb callback);
+        static void get(Schema sc,GetRequest *req,cb callback);
+        static void post(Schema sc,PostRequest *req,string body,cb callback);
     protected:
         static HTTP *get_schema(Schema sc,cb callback);
 
