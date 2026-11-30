@@ -1,10 +1,10 @@
 #pragma once
 
 #include "get_enabled_modules.hpp"
-#include "time.hpp"
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_ENABLED
 
+#include "time.hpp"
 #include <boost/beast.hpp>
 #include "socket.hpp"
 #include "base_string.hpp"
