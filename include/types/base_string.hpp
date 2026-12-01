@@ -9,6 +9,12 @@
 #include "logger.hpp"
 #include "math.hpp"
 
+#ifdef _WIN32
+#include "windows.h"
+#include <shlobj.h>
+#include <fileapi.h>
+#endif
+
 using letter = char32_t;
 
 namespace cbu {
