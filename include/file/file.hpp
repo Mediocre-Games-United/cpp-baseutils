@@ -80,6 +80,12 @@ namespace cbu {
             return p.string();
 #endif
         }
+
+#ifdef _WIN32
+        operator std::wstring() const {
+            return p.wstring();
+        }
+#endif
         operator std::string() const {
             return copy;
         }
