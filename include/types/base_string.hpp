@@ -103,6 +103,30 @@ namespace cbu {
         operator std::filesystem::path() const {
             return copy;
         }
+#ifdef _WIN32
+        operator std::wstring() const {
+            if (copy.empty()) return {};
+
+            int size = MultiByteToWideChar(
+                CP_UTF8, MB_ERR_INVALID_CHARS,
+                copy.data(), static_cast<int>(copy.size()),
+                                           nullptr, 0);
+
+            if (size == 0) return {}; // Invalid UTF-8 or conversion failure
+
+            std::wstring output(size, L'\0');
+
+            int converted = MultiByteToWideChar(
+                CP_UTF8, MB_ERR_INVALID_CHARS,
+                copy.data(), static_cast<int>(copy.size()),
+                                                output.data(), size);
+
+            if (converted == 0) return {};
+
+            return output;
+        }
+#endif
+
         operator const char *() const {
             return copy.c_str();
         }
