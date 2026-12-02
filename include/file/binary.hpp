@@ -136,24 +136,31 @@ namespace cbu {
     // Unsigned integers
     // -----------------------------------------------------------------------------
 
-    inline U8 decode_u8(const BYTEARRAY& bytes, size_t offset)
+    template<typename X>
+    inline X decode_x(const BYTEARRAY &bytes,SZ offset);
+
+    template<>
+    inline U8 decode_x<U8>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::has_bytes<U8>(bytes, offset)
         ? bytes[offset]
         : U8{0};
     }
 
-    inline U16 decode_u16(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline U16 decode_x<U16>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_little_endian<U16>(bytes, offset);
     }
 
-    inline U32 decode_u32(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline U32 decode_x<U32>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_little_endian<U32>(bytes, offset);
     }
 
-    inline U64 decode_u64(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline U64 decode_x<U64>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_little_endian<U64>(bytes, offset);
     }
@@ -162,49 +169,70 @@ namespace cbu {
     // Signed integers
     // -----------------------------------------------------------------------------
 
-    inline S8 decode_s8(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline S8 decode_x<S8>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_signed_little_endian<S8>(bytes, offset);
     }
 
-    inline S16 decode_s16(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline S16 decode_x<S16>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_signed_little_endian<S16>(bytes, offset);
     }
 
-    inline S32 decode_s32(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline S32 decode_x<S32>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_signed_little_endian<S32>(bytes, offset);
     }
 
-    inline S64 decode_s64(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline S64 decode_x<S64>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_signed_little_endian<S64>(bytes, offset);
     }
+
+
+    #define decode_u8(v,o) decode_x<U8>(v,o)
+    #define decode_u16(v,o) decode_x<U16>(v,o)
+    #define decode_u32(v,o) decode_x<U32>(v,o)
+    #define decode_u64(v,o) decode_x<U64>(v,o)
+
+    #define decode_s8(v,o) decode_x<S8>(v,o)
+    #define decode_s16(v,o) decode_x<S16>(v,o)
+    #define decode_s32(v,o) decode_x<S32>(v,o)
+    #define decode_s64(v,o) decode_x<S64>(v,o)
 
     // -----------------------------------------------------------------------------
     // Floating-point values
     // -----------------------------------------------------------------------------
 
-    inline F32 decode_F32(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline F32 decode_x<F32>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_float_little_endian<F32,U32>(bytes, offset);
     }
 
-    inline F64 decode_F64(const BYTEARRAY& bytes, size_t offset)
+    template<>
+    inline F64 decode_x<F64>(const BYTEARRAY& bytes, size_t offset)
     {
         return binary_detail::load_float_little_endian<F64,U64>(bytes, offset);
     }
+
+    #define decode_F32(v,o) decode_x<F32>(v,o)
+    #define decode_F64(v,o) decode_x<F64>(v,o)
 
     // -----------------------------------------------------------------------------
     // Length-prefixed strings and byte arrays
     //
     // Format:
-    //   U16 length
+    //   s length
     //   length bytes
     // -----------------------------------------------------------------------------
 
-    inline string decode_string(
+    template<typename s>
+    inline string decode_str(
         const BYTEARRAY& bytes,
         size_t offset,
         size_t* len
@@ -213,29 +241,30 @@ namespace cbu {
         if (len != nullptr)
             *len = 0;
 
-        if (!binary_detail::has_bytes<U16>(bytes, offset))
+        if (!binary_detail::has_bytes<s>(bytes, offset))
             return {};
 
-        const U16 size = decode_u16(bytes, offset);
-        const size_t data_offset = offset + sizeof(U16);
+        const s size = decode_x<s>(bytes, offset);
+        const size_t data_offset = offset + sizeof(s);
 
         if (data_offset > bytes.size() ||
             static_cast<size_t>(size) > bytes.size() - data_offset)
         {
             if (len != nullptr)
-                *len = sizeof(U16);
+                *len = sizeof(s);
 
             return {};
         }
 
         if (len != nullptr)
-            *len = sizeof(U16) + static_cast<size_t>(size);
+            *len = sizeof(s) + static_cast<size_t>(size);
 
         return std::string(
             reinterpret_cast<const char*>(bytes.data() + data_offset),
-                      static_cast<size_t>(size)
+                           static_cast<size_t>(size)
         );
     }
+    #define decode_string(v,o,l) decode_str<U16>(v,o,l)
 
     inline BYTEARRAY decode_bytearray(
         const BYTEARRAY& bytes,
@@ -276,7 +305,8 @@ namespace cbu {
     // Color
     // -----------------------------------------------------------------------------
 
-    inline color_t decode_color(
+    template<>
+    inline color_t decode_x<color_t>(
         const BYTEARRAY& bytes,
         size_t offset
     )
@@ -288,12 +318,18 @@ namespace cbu {
                        decode_F32(bytes, offset + 12)
         );
     }
+    #define decode_color(v,o) decode_x<color_t>(v,o)
 
     // -----------------------------------------------------------------------------
     // Encoding
     // -----------------------------------------------------------------------------
 
-    inline size_t encode_u8(
+
+    template<typename X>
+    inline SZ encode_x(BYTEARRAY &bytes,X value);
+
+    template<>
+    inline size_t encode_x<U8>(
         BYTEARRAY& bytes,
         U8 value
     )
@@ -302,7 +338,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_s8(
+    template<>
+    inline size_t encode_x<S8>(
         BYTEARRAY& bytes,
         S8 value
     )
@@ -311,7 +348,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_u16(
+    template<>
+    inline size_t encode_x<U16>(
         BYTEARRAY& bytes,
         U16 value
     )
@@ -320,7 +358,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_s16(
+    template<>
+    inline size_t encode_x<S16>(
         BYTEARRAY& bytes,
         S16 value
     )
@@ -329,7 +368,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_u32(
+    template<>
+    inline size_t encode_x<U32>(
         BYTEARRAY& bytes,
         U32 value
     )
@@ -338,7 +378,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_s32(
+    template<>
+    inline size_t encode_x<S32>(
         BYTEARRAY& bytes,
         S32 value
     )
@@ -347,7 +388,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_u64(
+    template<>
+    inline size_t encode_x<U64>(
         BYTEARRAY& bytes,
         U64 value
     )
@@ -356,7 +398,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_s64(
+    template<>
+    inline size_t encode_x<S64>(
         BYTEARRAY& bytes,
         S64 value
     )
@@ -365,7 +408,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_F32(
+    template<>
+    inline size_t encode_x<F32>(
         BYTEARRAY& bytes,
         F32 value
     )
@@ -378,7 +422,8 @@ namespace cbu {
         return sizeof(value);
     }
 
-    inline size_t encode_F64(
+    template<>
+    inline size_t encode_x<F64>(
         BYTEARRAY& bytes,
         F64 value
     )
@@ -392,26 +437,41 @@ namespace cbu {
     }
 
 
-    inline size_t encode_string(
+    #define encode_u8(b,v) encode_x<U8>(b,v)
+    #define encode_u16(b,v) encode_x<U16>(b,v)
+    #define encode_u32(b,v) encode_x<U32>(b,v)
+    #define encode_u64(b,v) encode_x<U64>(b,v)
+
+    #define encode_s8(b,v) encode_x<S8>(b,v)
+    #define encode_s16(b,v) encode_x<S16>(b,v)
+    #define encode_s32(b,v) encode_x<S32>(b,v)
+    #define encode_s64(b,v) encode_x<S64>(b,v)
+
+    #define encode_F32(b,v) encode_x<F32>(b,v)
+    #define encode_F64(b,v) encode_x<F64>(b,v)
+
+    template<typename s>
+    inline SZ encode_str(
         BYTEARRAY& bytes,
         const std::string& value
     )
     {
-        constexpr size_t max_length = std::numeric_limits<U16>::max();
+        constexpr size_t max_length = std::numeric_limits<s>::max();
 
         const size_t length = value.size() > max_length
         ? max_length
         : value.size();
 
-        encode_u16(bytes, static_cast<U16>(length));
+        encode_x<s>(bytes, static_cast<s>(length));
         bytes.insert(
             bytes.end(),
                      reinterpret_cast<const U8*>(value.data()),
                      reinterpret_cast<const U8*>(value.data()) + length
         );
 
-        return sizeof(U16) + length;
+        return sizeof(s) + length;
     }
+    #define encode_string(b,v) encode_str<U16>(b,v)
 
     inline size_t encode_bytearray(
         BYTEARRAY& bytes,
@@ -512,18 +572,40 @@ namespace cbu {
     };
     class MainBinaryFileSection : public BinaryFileSection {
     public:
-        MainBinaryFileSection(std::vector<BinaryFileSection*> sub,size_t ms = 0) : BinaryFileSection(sub), min_size(ms) {};
+        MainBinaryFileSection(vector<BinaryFileSection*> sub,size_t ms = 0) : BinaryFileSection(sub), min_size(ms) {};
 
         bool data_is_valid(BYTEARRAY &data) override { return data.size() >= min_size; };
         size_t min_size;
     };
+    class GroupBinaryFileSection : public BinaryFileSection {
+    public:
+        GroupBinaryFileSection(vector<BinaryFileSection*> sub) : BinaryFileSection(sub) {}
+    };
+    class PadUntilBinaryFileSection : public BinaryFileSection {
+    public:
+        PadUntilBinaryFileSection(U64 pad_bytes) : BinaryFileSection({}), pad(pad_bytes) {}
+
+        U64 pad;
+        SZ read_from_buffer(void *obj,BYTEARRAY &data,SZ offset) override {
+            if (offset > pad) return 0;
+            return pad - offset;
+        }
+        void write_to_buffer(void *obj,BYTEARRAY &data) override {
+            if (data.size() >= pad) return;
+            data.resize(pad,67);
+        };
+    };
+
     class RepeatingBinarySection : public BinaryFileSection {
     public:
-        RepeatingBinarySection(void *(*w)(void *obj,size_t *size,size_t *len),void (*wd)(void *obj),std::vector<BinaryFileSection*> sub,bool unlimited = true) : BinaryFileSection(sub), infinite(unlimited), write_callback(w), write_del(wd) {};
+        using WriteCB = func<void *(void *obj,SZ *size,SZ *len)>;
+        using WriteDestructorCB = func<void(void *blocks)>;
+
+        RepeatingBinarySection(WriteCB w,WriteDestructorCB wd,std::vector<BinaryFileSection*> sub,bool unlimited = true) : BinaryFileSection(sub), infinite(unlimited), write_callback(w), write_del(wd) {};
 
         bool infinite;
-        void *(*write_callback)(void*,size_t*,size_t*);
-        void (*write_del)(void*);
+        WriteCB write_callback;
+        WriteDestructorCB write_del;
         bool sub_sections_enabled() override { return false; }
         size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
             size_t total = 0;
@@ -587,13 +669,18 @@ namespace cbu {
     };
     class DataBinarySection : public BinaryFileSection {
     public:
-        DataBinarySection(void (*c)(void*,void*),void *(*f)(void),void (*ff)(void *obj),std::vector<BinaryFileSection*> sub) : BinaryFileSection(sub), write_callback(NULL), read_callback(c), factory(f), factory_free(ff) {};
-        DataBinarySection(void (*c)(void*,void*),void *(*f)(void),void (*ff)(void *obj),void (*w)(void*,void*),std::vector<BinaryFileSection*> sub) : BinaryFileSection(sub), write_callback(w), read_callback(c), factory(f), factory_free(ff) {};
+        using ReadCB = func<void(void *obj,void *data)>;
+        using WriteCB = func<void(void *obj,void *data)>;
+        using FactoryCB = func<void *()>;
+        using DestroyCB = func<void(void *factory)>;
 
-        void (*write_callback)(void*,void*);
-        void (*read_callback)(void*,void*);
-        void *(*factory)(void);
-        void (*factory_free)(void*);
+        DataBinarySection(ReadCB r,FactoryCB f,DestroyCB ff,std::vector<BinaryFileSection*> sub) : BinaryFileSection(sub), write_callback(NULL), read_callback(r), factory(f), factory_free(ff) {};
+        DataBinarySection(ReadCB r,FactoryCB f,DestroyCB ff,WriteCB w,std::vector<BinaryFileSection*> sub) : BinaryFileSection(sub), write_callback(w), read_callback(r), factory(f), factory_free(ff) {};
+
+        WriteCB write_callback;
+        ReadCB read_callback;
+        FactoryCB factory;
+        DestroyCB factory_free;
         bool sub_sections_enabled() override { return false; }
         size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
             size_t size = 0;
@@ -625,10 +712,13 @@ namespace cbu {
 
     class StringBinarySection : public BinaryFileSection {
     public:
-        StringBinarySection(void (*c)(void *object,const char *value),string (*w)(void *obj)) : BinaryFileSection({}), read_callback(c), write_callback(w) {};
+        using WriteCB = func<string (void *obj)>;
+        using ReadCB = func<void (void *obj,const char *value)>;
 
-        void (*read_callback)(void*,const char*);
-        string (*write_callback)(void*);
+        StringBinarySection(ReadCB r,WriteCB w) : BinaryFileSection({}), read_callback(r), write_callback(w) {};
+
+        ReadCB read_callback;
+        WriteCB write_callback;
         size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
             size_t len;
             std::string value = decode_string(data,offset,&len);
@@ -644,10 +734,13 @@ namespace cbu {
     };
     class BytearrayBinarySection : public BinaryFileSection {
     public:
-        BytearrayBinarySection(void (*c)(void *object,BYTEARRAY &value),BYTEARRAY (*w)(void *obj)) : BinaryFileSection({}), read_callback(c), write_callback(w) {};
+        using WriteCB = func<BYTEARRAY (void *obj)>;
+        using ReadCB = func<void (void *obj,BYTEARRAY value)>;
 
-        void (*read_callback)(void*,BYTEARRAY&);
-        BYTEARRAY (*write_callback)(void*);
+        BytearrayBinarySection(ReadCB r,WriteCB w) : BinaryFileSection({}), read_callback(r), write_callback(w) {};
+
+        ReadCB read_callback;
+        WriteCB write_callback;
         size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
             size_t len;
             BYTEARRAY value = decode_bytearray(data,offset,&len);
@@ -662,10 +755,13 @@ namespace cbu {
     };
     class ColorBinarySection : public BinaryFileSection {
     public:
-        ColorBinarySection(void (*c)(void *object,color_t &value),color_t (*w)(void *obj)) : BinaryFileSection({}), read_callback(c), write_callback(w) {};
+        using WriteCB = func<color_t (void *obj)>;
+        using ReadCB = func<void (void *obj,color_t value)>;
 
-        void (*read_callback)(void*,color_t&);
-        color_t (*write_callback)(void*);
+        ColorBinarySection(ReadCB r,WriteCB w) : BinaryFileSection({}), read_callback(r), write_callback(w) {};
+
+        ReadCB read_callback;
+        WriteCB write_callback;
         size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
             color_t value = decode_color(data,offset);
             read_callback(obj,value);
@@ -677,78 +773,39 @@ namespace cbu {
             encode_color(data,bytes);
         }
     };
-    class U8BinarySection : public BinaryFileSection {
+    template<typename num>
+    class NumBinarySection : public BinaryFileSection {
     public:
-        U8BinarySection(void (*c)(void *object,U8 value),U8 (*w)(void *obj)) : BinaryFileSection({}), read_callback(c), write_callback(w) {};
+        using WriteCB = func<num (void *obj)>;
+        using ReadCB = func<void (void *obj,num value)>;
 
-        void (*read_callback)(void*,U8);
-        U8 (*write_callback)(void*);
+        NumBinarySection(ReadCB r,WriteCB w) : BinaryFileSection({}), read_callback(r), write_callback(w) {};
+
+        ReadCB read_callback;
+        WriteCB write_callback;
         size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
-            U8 value = decode_u8(data,offset);
+            num value = decode_x<num>(data,offset);
             read_callback(obj,value);
 
-            return 1;
+            return sizeof(num);
         }
         void write_to_buffer(void *obj,BYTEARRAY &data) override {
-            U8 i = write_callback(obj);
+            num i = write_callback(obj);
 
-            encode_u8(data,i);
+            encode_x<num>(data,i);
         }
     };
-    class U32BinarySection : public BinaryFileSection {
-    public:
-        U32BinarySection(void (*c)(void *object,U32 value),U32 (*w)(void *obj)) : BinaryFileSection({}), read_callback(c), write_callback(w) {};
+    using U8BinarySection = NumBinarySection<U8>;
+    using U16BinarySection = NumBinarySection<U16>;
+    using U32BinarySection = NumBinarySection<U32>;
+    using U64BinarySection = NumBinarySection<U64>;
+    using S8BinarySection = NumBinarySection<S8>;
+    using S16BinarySection = NumBinarySection<S16>;
+    using S32BinarySection = NumBinarySection<S32>;
+    using S64BinarySection = NumBinarySection<S64>;
 
-        void (*read_callback)(void*,U32);
-        U32 (*write_callback)(void*);
-        size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
-            U32 value = decode_u32(data,offset);
-            read_callback(obj,value);
-
-            return 4;
-        }
-        void write_to_buffer(void *obj,BYTEARRAY &data) override {
-            U32 i = write_callback(obj);
-
-            encode_u32(data,i);
-        }
-    };
-    class S64BinarySection : public BinaryFileSection {
-    public:
-        S64BinarySection(void (*c)(void *object,S64 value),S64 (*w)(void *obj)) : BinaryFileSection({}), read_callback(c), write_callback(w) {};
-
-        void (*read_callback)(void*,S64);
-        S64 (*write_callback)(void*);
-        size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
-            S64 value = decode_s64(data,offset);
-            read_callback(obj,value);
-
-            return 8;
-        }
-        void write_to_buffer(void *obj,BYTEARRAY &data) override {
-            S64 i = write_callback(obj);
-
-            encode_s64(data,i);
-        }
-    };
-    class F32BinarySection : public BinaryFileSection {
-    public:
-        F32BinarySection(void (*c)(void *object,F32 value),F32 (*w)(void *obj)) : BinaryFileSection({}), read_callback(c), write_callback(w) {};
-
-        void (*read_callback)(void*,F32);
-        F32 (*write_callback)(void*);
-        size_t read_from_buffer(void *obj,BYTEARRAY &data,size_t offset) override {
-            F32 value = decode_F32(data,offset);
-            read_callback(obj,value);
-
-            return 4;
-        }
-        void write_to_buffer(void *obj,BYTEARRAY &data) override {
-            F32 i = write_callback(obj);
-
-            encode_F32(data,i);
-        }
-    };
+    using F32BinarySection = NumBinarySection<F32>;
+    using F64BinarySection = NumBinarySection<F64>;
 
     class BinaryFileVersion {
     public:
@@ -785,7 +842,7 @@ namespace cbu {
     public:
         BinaryFileFormat(std::vector<BinaryFileVersion*> v,string e,
                          BinaryCompressionFormat file_compression = BinaryCompressionFormat::FORMAT_NONE
-                         ) : versions(v), latest_version(v.size() - 1), ext(cbu::StringName(e.to_uppercase())), file_compression(file_compression) {};
+        ) : versions(v), latest_version(v.size() - 1), ext(cbu::StringName(e.to_uppercase())), file_compression(file_compression) {};
         ~BinaryFileFormat() {
             for (size_t i = 0; i < versions.size(); i ++) {
                 delete versions[i];
