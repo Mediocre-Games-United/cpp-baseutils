@@ -103,9 +103,13 @@ namespace cbu {
             return *this;
         }
 
-        operator std::string() const {
+        operator const std::string&() const {
             return copy;
         }
+        inline const std::string &to_string() const {
+            return copy;
+        }
+
         operator std::filesystem::path() const {
             return copy;
         }

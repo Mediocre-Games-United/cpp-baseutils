@@ -12,6 +12,9 @@
 #if __has_include("extra_config.hpp")
 #include "extra_config.hpp"
 #endif
+#if __has_include("extra_find_config.hpp")
+#include "extra_find_config.hpp"
+#endif
 
 
 #if __has_include("config.hpp")

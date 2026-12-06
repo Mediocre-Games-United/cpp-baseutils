@@ -91,8 +91,10 @@ namespace cbu {
         static std::unique_ptr<HTTP> get(Schema sc,GetRequest *req,cb callback);
         static std::unique_ptr<HTTP> post(Schema sc,PostRequest *req,string body,cb callback);
 
-        void poll();
+        static void poll_sync(std::unique_ptr<HTTP> &handle,F64 delay = 0.001);
+        void poll_async();
         virtual ~HTTP();
+        bool is_completed = false;
     protected:
         static HTTP *get_schema(Schema sc,cb callback);
 

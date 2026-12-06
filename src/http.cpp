@@ -1,4 +1,5 @@
 #include "http.hpp"
+#include <thread>
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_ENABLED
@@ -86,11 +87,22 @@ void HTTP::callback(bool success,Response res) {
     if (!success) cbu::log_network(std::format("HTTP Request failed"));
     else cbu::log_network(std::format("HTTP Request succesful in {}",os_format_time(res.request_time)));
 }
-void HTTP::poll() {
+
+void HTTP::poll_sync(std::unique_ptr<HTTP> &handle,F64 delay) {
+    while (!handle->is_completed) {
+        std::this_thread::sleep_for(std::chrono::duration<F64>(delay));
+        handle->poll_async();
+    }
+    handle.reset();
+}
+void HTTP::poll_async() {
+    if (is_completed) return;
+
     std::lock_guard lock(state_lock);
     if (!_res) return;
     if (!_callback) return;
 
+    is_completed = true;
     _callback(_res_success,*_res);
 }
 

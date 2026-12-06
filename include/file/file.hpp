@@ -60,25 +60,27 @@ namespace cbu {
             return p == string(other);
         }
 
-        operator std::filesystem::path() const {
+        operator const std::filesystem::path&() const {
             return p;
         }
-        operator string() const {
-#ifdef _WIN32
-            std::wstring ws = p.wstring(); // UTF-16 on Windows
-            if (ws.empty()) return {};
+        operator const string&() const {
+// #ifdef _WIN32
+//             std::wstring ws = p.wstring(); // UTF-16 on Windows
+//             if (ws.empty()) return {};
+//
+//             int needed = WideCharToMultiByte(CP_UTF8, 0,
+//                                              ws.data(), (int)ws.size(),
+//                                              nullptr, 0, nullptr, nullptr);
+//             std::string out(needed, '\0');
+//             WideCharToMultiByte(CP_UTF8, 0,
+//                                 ws.data(), (int)ws.size(),
+//                                 out.data(), needed, nullptr, nullptr);
+//             return out;
+// #else
+//             return copy;
+// #endif
 
-            int needed = WideCharToMultiByte(CP_UTF8, 0,
-                                             ws.data(), (int)ws.size(),
-                                             nullptr, 0, nullptr, nullptr);
-            std::string out(needed, '\0');
-            WideCharToMultiByte(CP_UTF8, 0,
-                                ws.data(), (int)ws.size(),
-                                out.data(), needed, nullptr, nullptr);
-            return out;
-#else
-            return p.string();
-#endif
+            return copy;
         }
 
 #ifdef _WIN32
@@ -86,7 +88,7 @@ namespace cbu {
             return p.wstring();
         }
 #endif
-        operator std::string() const {
+        operator const std::string&() const {
             return copy;
         }
         operator const char *() const {
