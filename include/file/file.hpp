@@ -88,6 +88,7 @@ namespace cbu {
             return p.wstring();
         }
 #endif
+
         operator const std::string&() const {
             return copy;
         }
@@ -95,6 +96,9 @@ namespace cbu {
             return copy;
         }
         const char *c_str() const {
+            return copy;
+        }
+        const string &to_string() const {
             return copy;
         }
 

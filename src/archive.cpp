@@ -181,13 +181,13 @@ bool BaseArchive::save_to_file(fpath tpath) {
                               }
 
                               for (const auto& [name, e] : _entries) {
-                                  cbu::log_verbose("write_to_bytes_safe(): adding entry '" + string(name) +
+                                  cbu::log_verbose("write_to_bytes_safe(): adding entry '" + name.to_string() +
                                   "' bytes=" + std::to_string(e.data.size()));
                                   if (!write_entry_to_archive(a, name, e)) {
                                       std::string err = archive_error_string(a);
                                       archive_write_close(a);
                                       archive_write_free(a);
-                                      cbu::log_error(false, "Failed writing entry '" + string(name) + "': " + err);
+                                      cbu::log_error(false, "Failed writing entry '" + name.to_string() + "': " + err);
                                       return {};
                                   }
                               }

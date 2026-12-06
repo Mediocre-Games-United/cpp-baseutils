@@ -47,6 +47,11 @@ void HTTP::PostRequest::https_write_async(boost::asio::ssl::stream<boost::beast:
 HTTPSAsync::HTTPSAsync(cb callback) : HTTP(callback), _stream(boost::asio::make_strand(internet_io.context()),internet_io.ssl()) {
 
 }
+inline U16 get_port(U16 og,U16 ov) {
+    if (ov == 0) return og;
+
+    return ov;
+}
 void HTTPSAsync::run_async() {
     timer.set_baseline();
     std::string host = std::string(_req->host);

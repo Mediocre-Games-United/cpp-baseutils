@@ -1,4 +1,5 @@
 #include "http.hpp"
+#include "https.hpp"
 #include <thread>
 
 #ifdef CBU_INTERNET_ENABLED

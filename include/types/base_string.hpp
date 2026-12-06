@@ -63,6 +63,75 @@ namespace cbu {
                 copy = {};
             }
         }
+        string(SZ len,letter c) {
+            data.insert(data.end(),len,c);
+        }
+
+        template<typename X>
+        static inline string to_hex(X n) {
+            static_assert(std::is_integral_v<X> && !std::is_same_v<X, bool>,
+                          "X must be an integral type other than bool");
+
+            using U = std::make_unsigned_t<X>;
+
+            // Preserve the bit pattern for signed types too.
+            U value = [&] {
+                if constexpr (std::is_signed_v<X>)
+                    return std::bit_cast<U>(n);
+                else
+                    return static_cast<U>(n);
+            }();
+
+            constexpr char digits[] = "0123456789abcdef";
+            string out(sizeof(X) * 2, '0');
+
+            for (SZ i = 0; i < sizeof(X) * 2; ++i) {
+                out[sizeof(X) * 2 - 1 - i] = digits[value & U{0xF}];
+                value >>= 4;
+            }
+
+            return out;
+        }
+
+        template<typename X>
+        static inline const X from_hex(const string &in) {
+            static_assert(std::is_integral_v<X> && !std::is_same_v<X, bool>,
+                          "X must be an integral type other than bool");
+
+            using U = std::make_unsigned_t<X>;
+            constexpr SZ digits = sizeof(X) * 2;
+
+            if (in.size() != digits)
+                throw std::invalid_argument("wrong hexadecimal string length");
+
+            U value = 0;
+
+            for (char c : in) {
+                unsigned nibble;
+
+                if (c >= '0' && c <= '9')
+                    nibble = static_cast<unsigned>(c - '0');
+                else if (c >= 'a' && c <= 'f')
+                    nibble = static_cast<unsigned>(c - 'a' + 10);
+                else if (c >= 'A' && c <= 'F')
+                    nibble = static_cast<unsigned>(c - 'A' + 10);
+                else
+                    throw std::invalid_argument("invalid hexadecimal digit");
+
+                value = static_cast<U>((value << 4) | static_cast<U>(nibble));
+            }
+
+            if constexpr (std::is_signed_v<X>)
+                return std::bit_cast<X>(value);
+            else
+                return static_cast<X>(value);
+        }
+        template<typename X>
+        inline const X from_hex() const {
+            return from_hex<X>(*this);
+        }
+
+
         bool operator==(const string &other) const {
             if (other.size() != size()) return false;
 
@@ -265,6 +334,18 @@ namespace cbu {
                 copy = {};
             }
         }
+        inline void push_back(letter c) {
+            data.push_back(c);
+            try {
+                copy = to_utf8();
+            } catch (error err) {
+                cbu::log_error(false,std::format("string error: {}",err.what()));
+
+                data = {};
+                copy = {};
+            }
+        }
+
         inline bool find(letter c,size_t *pos) const {
             for (size_t i = 0; i < data.size(); i ++) {
                 if (data[i] != c) continue;

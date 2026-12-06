@@ -11,7 +11,7 @@
 
 using namespace cbu;
 
-HTTPServer::HTTPServer(U16 port) : _acceptor(internet_io,{boost::asio::ip::make_address("127.0.0.1"),port}) {
+HTTPServer::HTTPServer(U16 port) : _acceptor(internet_io.context(),{boost::asio::ip::make_address("127.0.0.1"),port}) {
 
 }
 
