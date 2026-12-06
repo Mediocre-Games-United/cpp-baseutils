@@ -28,11 +28,13 @@ void HTTPServer::do_accept() {
             return;
         }
 
+        cbu::log_verbose("Incoming request");
         do_accept();
     });
 }
 void HTTPServer::stop() {
     running = false;
+    stopped.emit();
     _acceptor.cancel();
 }
 
