@@ -29,6 +29,11 @@ namespace cbu {
             HTTP = 0,
             HTTPS = 1
         };
+        enum class Method : U8 {
+            UNKNOWN = 0,
+            GET = 1,
+            POST = 2,
+        };
 
     protected:
         class RBase {
