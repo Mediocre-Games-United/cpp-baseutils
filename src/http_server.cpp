@@ -7,7 +7,6 @@
 #include <boost/beast/http/string_body_fwd.hpp>
 #include <boost/beast/http/verb.hpp>
 #include <format>
-#include <boost/url.hpp>
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_SERVER_ENABLED
@@ -16,6 +15,47 @@
 #include "internet.hpp"
 
 using namespace cbu;
+#include <string>
+#include <string_view>
+
+namespace {
+
+    int hex_value(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    }
+
+    bool decode_component(std::string_view input, bool plus_as_space,
+                          std::string& output) {
+        output.clear();
+
+        for (std::size_t i = 0; i < input.size(); ++i) {
+            char c = input[i];
+
+            if (c == '%' && i + 2 < input.size()) {
+                int hi = hex_value(input[i + 1]);
+                int lo = hex_value(input[i + 2]);
+                if (hi < 0 || lo < 0)
+                    return false;
+
+                output.push_back(static_cast<char>((hi << 4) | lo));
+                i += 2;
+            } else if (c == '%') {
+                return false;
+            } else if (c == '+' && plus_as_space) {
+                output.push_back(' ');
+            } else {
+                output.push_back(c);
+            }
+        }
+
+        return true;
+                          }
+
+} // namespace
+
 
 HTTPServer::HTTPServer(U16 port) : _acceptor(internet_io.context(),{boost::asio::ip::make_address("127.0.0.1"),port}) {
 
@@ -27,29 +67,52 @@ void HTTPServer::start_async() {
 }
 void HTTPServer::do_accept() {
     if (!running) return;
-    _acceptor.async_accept([this](boost::beast::error_code ec,boost::asio::ip::tcp::socket socket) {
-        if (ec) {
-            cbu::log_warn(std::format("HTTP async_accept error: {}",ec.message()));
-            do_accept();
-            return;
-        }
 
-        cbu::log_verbose("Incoming request");
-        boost::beast::flat_buffer _bfr;
-        boost::beast::http::request<boost::beast::http::string_body> req;
-        boost::beast::http::read(socket,_bfr,req,ec);
-        if (ec) {
-            cbu::log_warn(std::format("HTTP read error: {}",ec.message()));
+    auto res = std::make_shared<Response>();
 
-            do_accept();
-            return;
-        }
+    _acceptor.async_accept(res->socket(),
+                           [this, res](boost::beast::error_code ec) {
+                               if (ec) {
+                                   cbu::log_warn(
+                                       std::format("HTTP async_accept error: {}", ec.message()));
+                                   do_accept();
+                                   return;
+                               }
 
-        Request p = Request(req);
-        take_http(p);
-        do_accept();
-    });
+                               cbu::log_verbose("Incoming request");
+
+                               // These must remain alive until async_read completes.
+                               auto buffer = std::make_shared<boost::beast::flat_buffer>();
+                               auto req = std::make_shared<
+                               boost::beast::http::request<
+                               boost::beast::http::string_body>>();
+
+                               boost::beast::http::async_read(
+                                   res->socket(), *buffer, *req,
+                                                              [this, res, buffer, req](boost::beast::error_code read_ec,
+                                                                                       std::size_t) {
+                                                                  if (read_ec) {
+                                                                      cbu::log_warn(
+                                                                          std::format("HTTP read error: {}", read_ec.message()));
+
+                                                                      boost::system::error_code ignored;
+                                                                      res->socket().close(ignored);
+                                                                      return;
+                                                                  }
+
+                                                                  res->set_req(*req);
+
+                                                                  Request parsed_request(*req);
+
+                                                                  // Start accepting another connection without blocking
+                                                                  // this I/O thread on a synchronous read.
+                                                                  do_accept();
+
+                                                                  incoming_async(parsed_request, res);
+                                                                                       });
+                           });
 }
+
 void HTTPServer::stop() {
     running = false;
     stopped.emit();
@@ -76,20 +139,119 @@ HTTPServer::Request::Request(boost::beast::http::request<boost::beast::http::str
     }
     full_path = std::string(req.target());
     cbu::log_verbose(std::format("Incoming request at path {}",full_path));
-    auto parse = boost::urls::parse_origin_form(req.target());
-    if (parse) {
-        for (auto segment : parse->segments()) {
-            path.push_back(segment);
-        }
-        if (parse->has_query()) {
-            for (auto param : parse->params()) {
-                if (!param->has_value) params[param.key] = "";
-                else params[param.key] = param.value;
-            }
+    const auto target_view = req.target();
+    const std::string_view target(target_view.data(), target_view.size());
+
+    const auto query_pos = target.find('?');
+    const std::string_view raw_path = target.substr(0, query_pos);
+
+    // Split the path before decoding, so an encoded slash (%2F) stays
+    // inside its segment rather than becoming a separator.
+    std::size_t start = raw_path.starts_with('/') ? 1 : 0;
+
+    while (start < raw_path.size()) {
+        const auto slash = raw_path.find('/', start);
+        const auto end = slash == std::string_view::npos ? raw_path.size() : slash;
+
+        std::string segment;
+        if (!decode_component(raw_path.substr(start, end - start), false, segment)) {
+            cbu::log_warn("Invalid percent encoding in request path");
+            path.clear();
+            break;
         }
 
-    } else cbu::log_warn("Invalid parse parameters");
+        path.push_back(std::move(segment));
+
+        if (slash == std::string_view::npos)
+            break;
+
+        start = slash + 1;
+    }
+
+    // Parse query parameters, if present.
+    if (query_pos != std::string_view::npos) {
+        std::string_view query = target.substr(query_pos + 1);
+
+        while (!query.empty()) {
+            const auto amp = query.find('&');
+            const auto item = query.substr(0, amp);
+
+            const auto equals = item.find('=');
+            const auto raw_key = item.substr(0, equals);
+            const auto raw_value = equals == std::string_view::npos
+            ? std::string_view{}
+            : item.substr(equals + 1);
+
+            std::string key;
+            std::string value;
+
+            if (!decode_component(raw_key, true, key) ||
+                !decode_component(raw_value, true, value)) {
+                cbu::log_warn("Invalid percent encoding in query string");
+                } else {
+                    params[std::move(key)] = std::move(value);
+                }
+
+                if (amp == std::string_view::npos)
+                    break;
+
+            query.remove_prefix(amp + 1);
+        }
+    }
+
 }
+
+
+HTTPServer::Response::Response() : _socket(internet_io.context()) {
+
+}
+void HTTPServer::Response::set_req(boost::beast::http::request<boost::beast::http::string_body> req) {
+    _res = {boost::beast::http::status::not_found,req.version()};
+}
+HTTPServer::Response *HTTPServer::Response::set_header(string key,string val) {
+    _res.set(key.to_string(),val.to_string());
+
+    return this;
+}
+HTTPServer::Response *HTTPServer::Response::set_body(string stuff) {
+    _res.body() = stuff.to_string();
+    _res.set(boost::beast::http::field::content_type,"text/plain");
+
+    return this;
+}
+HTTPServer::Response *HTTPServer::Response::set_json(cbu::json obj) {
+    set_body(obj.to_string());
+    _res.set(boost::beast::http::field::content_type,"application/json");
+
+    return this;
+}
+
+HTTPServer::Response *HTTPServer::Response::status(unsigned code) {
+    _res.result(code);
+
+    return this;
+}
+void HTTPServer::Response::send() {
+    _res.prepare_payload();
+
+    // The response must stay alive until async_write completes.
+    auto self = shared_from_this();
+
+    boost::beast::http::async_write(
+        _socket, _res,
+        [self](boost::beast::error_code ec, std::size_t) {
+            if (ec) {
+                cbu::log_warn(
+                    std::format("HTTP async_write error: {}", ec.message()));
+            }
+
+            boost::system::error_code ignored;
+            self->_socket.shutdown(
+                boost::asio::ip::tcp::socket::shutdown_both, ignored);
+            self->_socket.close(ignored);
+        });
+}
+
 
 #endif
 #endif
