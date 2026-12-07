@@ -219,8 +219,8 @@ HTTPServer::Response *HTTPServer::Response::set_body(string stuff) {
 
     return this;
 }
-HTTPServer::Response *HTTPServer::Response::set_json(cbu::json obj) {
-    set_body(obj.to_string());
+HTTPServer::Response *HTTPServer::Response::set_json(string json) {
+    set_body(json);
     _res.set(boost::beast::http::field::content_type,"application/json");
 
     return this;

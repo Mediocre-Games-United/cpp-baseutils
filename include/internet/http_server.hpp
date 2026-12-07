@@ -41,7 +41,7 @@ namespace cbu {
 
             Response *set_header(string key,string val);
             Response *set_body(string stuff);
-            Response *set_json(cbu::json obj);
+            Response *set_json(string json);
 
             Response *status(unsigned code);
 
