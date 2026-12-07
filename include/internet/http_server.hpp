@@ -4,9 +4,10 @@
 #include "socket.hpp"
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/beast.hpp>
-#include <boost/beast/http/string_body_fwd.hpp>
 #include "http.hpp"
 #include "json.hpp"
+#include "logger.hpp"
+#include "internet.hpp"
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_SERVER_ENABLED
@@ -122,9 +123,13 @@ namespace cbu::HTTPRouter {
             string key = "";
             HandlerCB handler = NULL;
         };
+        struct roothandler {
+            umap<Path,token> routes;
+            HandlerCB root_handler = NULL;
+        };
         bool find_matching_path(umap<Path,token> &root,umap<string,string> &keys,SZ i,const Request &req,std::shared_ptr<Response> res);
-        umap<Path,token> get_handlers;
-        umap<Path,token> post_handlers;
+        roothandler get_handlers;
+        roothandler post_handlers;
 
         DefaultHandler default_get_handler = NULL;
         DefaultHandler default_post_handler = NULL;

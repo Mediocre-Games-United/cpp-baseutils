@@ -1,22 +1,12 @@
 #include "http_server.hpp"
-#include "logger.hpp"
-#include <boost/asio/ip/address.hpp>
-#include <boost/beast/core/error.hpp>
-#include <boost/beast/core/flat_buffer.hpp>
-#include <boost/beast/http/impl/read.hpp>
-#include <boost/beast/http/string_body_fwd.hpp>
-#include <boost/beast/http/verb.hpp>
-#include <format>
+#include <netdb.h>
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_SERVER_ENABLED
 #ifdef CBU_HTTP_ENABLED
 
-#include "internet.hpp"
 
 using namespace cbu;
-#include <string>
-#include <string_view>
 
 namespace {
 
@@ -160,10 +150,10 @@ HTTPServer::Request::Request(boost::beast::http::request<boost::beast::http::str
             break;
         }
 
+        cbu::log_verbose(std::format("Path parser: found segment {}",segment));
         path.push_back(std::move(segment));
 
-        if (slash == std::string_view::npos)
-            break;
+        if (slash == std::string_view::npos) break;
 
         start = slash + 1;
     }
@@ -265,13 +255,10 @@ bool cbu::HTTPRouter::Server::find_matching_path(umap<Path,token> &root,umap<str
         i += 1;
         if (i >= req.path.size()) {
             auto &r = root[cand];
-            if (r.handler) r.handler(req,res,keys);
-            else return false;
-
-            return true;
+            if (r.handler) { r.handler(req,res,keys); return true; }
+        } else {
+            if (find_matching_path(root[cand].sub,keys,i,req,res)) return true;
         }
-
-        return find_matching_path(root[cand].sub,keys,i,req,res);
     }
     cand = cand.get_variadic("key");
     if (root.contains(cand)) { // variadic
@@ -294,16 +281,24 @@ bool cbu::HTTPRouter::Server::find_matching_path(umap<Path,token> &root,umap<str
 void cbu::HTTPRouter::Server::incoming_async(const Request &req,std::shared_ptr<Response> res) {
     switch (req.method) {
         case HTTP::Method::GET: {
+            if (req.path.empty()) {
+                if (get_handlers.root_handler) get_handlers.root_handler(req,res,{});
+                return;
+            }
             umap<string,string> keys;
-            if (find_matching_path(get_handlers,keys,0,req,res)) return;
+            if (find_matching_path(get_handlers.routes,keys,0,req,res)) return;
 
             if (default_get_handler) default_get_handler(req,res);
             else if (default_handler) default_handler(req,res);
             return;
         }
         case HTTP::Method::POST: {
+            if (req.path.empty()) {
+                if (post_handlers.root_handler) post_handlers.root_handler(req,res,{});
+                return;
+            }
             umap<string,string> keys;
-            if (find_matching_path(post_handlers,keys,0,req,res)) return;
+            if (find_matching_path(post_handlers.routes,keys,0,req,res)) return;
 
             if (default_post_handler) default_post_handler(req,res);
             else if (default_handler) default_handler(req,res);
@@ -317,14 +312,17 @@ void cbu::HTTPRouter::Server::incoming_async(const Request &req,std::shared_ptr<
 }
 
 void cbu::HTTPRouter::Server::get(vector<Path> p,HandlerCB handler) {
-    if (p.empty()) cbu::log_error(true,"router: path cannot be empty");
+    if (p.empty()) {
+        get_handlers.root_handler = handler;
+        return;
+    }
     token *latest = NULL;
     for (Path pt : p) {
         if (!latest) {
-            get_handlers[pt] = token{
+            get_handlers.routes[pt] = token{
                 .key = pt.match
             };
-            latest = &get_handlers.at(pt);
+            latest = &get_handlers.routes.at(pt);
 
             continue;
         }
@@ -338,17 +336,24 @@ void cbu::HTTPRouter::Server::get(vector<Path> p,HandlerCB handler) {
     latest->handler = handler;
 }
 void cbu::HTTPRouter::Server::post(vector<Path> p,HandlerCB handler) {
-    if (p.empty()) cbu::log_error(true,"router: path cannot be empty");
+    if (p.empty()) {
+        post_handlers.root_handler = handler;
+        return;
+    }
     token *latest = NULL;
     for (Path pt : p) {
         if (!latest) {
-            post_handlers[pt] = token{};
-            latest = &post_handlers.at(pt);
+            post_handlers.routes[pt] = token{
+                .key = pt.match
+            };
+            latest = &post_handlers.routes.at(pt);
 
             continue;
         }
 
-        latest->sub[pt] = token{};
+        latest->sub[pt] = token{
+            .key = pt.match
+        };
         latest = &latest->sub.at(pt);
     }
 
