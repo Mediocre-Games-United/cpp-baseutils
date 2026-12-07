@@ -59,7 +59,79 @@ namespace cbu {
         boost::asio::ip::tcp::acceptor _acceptor;
         void do_accept();
     };
+
+
+    namespace HTTPRouter {
+        class Path {
+        public:
+            static Path get_static(string p) {
+                Path o;
+                o.is_variadic = false;
+                o.match = p;
+                return o;
+            }
+            static Path get_variadic(string key) {
+                Path o;
+                o.is_variadic = true;
+                o.match = key;
+                return o;
+            }
+            friend bool operator==(const Path& a, const Path& b) {
+                if (a.is_variadic or b.is_variadic) {
+                    return a.is_variadic == b.is_variadic;
+                }
+                return a.match == b.match;
+            }
+            inline std::size_t hash_index() const {
+                if (is_variadic) return 0;
+
+                return std::hash<string>{}(match);
+            }
+            string match = "key";
+        private:
+            bool is_variadic = false;
+        };
+    }
 }
+template<>
+struct std::hash<cbu::HTTPRouter::Path> {
+    size_t operator()(const cbu::HTTPRouter::Path& s) const noexcept {
+        return std::hash<size_t>{}(s.hash_index());
+    }
+};
+namespace cbu::HTTPRouter {
+    class Server : public HTTPServer {
+    public:
+        Server(U16 port);
+
+        using HandlerCB = func<void(const Request &req,std::shared_ptr<Response> res,umap<string,string> var)>;
+        using DefaultHandler = func<void(const Request &req,std::shared_ptr<Response> res)>;
+
+        void incoming_async(const Request &req,std::shared_ptr<Response> res) override final;
+
+        void get(vector<Path> p,HandlerCB handler);
+        void post(vector<Path> p,HandlerCB handler);
+
+        void default_get(DefaultHandler handler);
+        void default_post(DefaultHandler handler);
+
+        void default_fallback(DefaultHandler handler);
+    private:
+        struct token {
+            umap<Path,token> sub;
+            string key = "";
+            HandlerCB handler = NULL;
+        };
+        bool find_matching_path(umap<Path,token> &root,umap<string,string> &keys,SZ i,const Request &req,std::shared_ptr<Response> res);
+        umap<Path,token> get_handlers;
+        umap<Path,token> post_handlers;
+
+        DefaultHandler default_get_handler = NULL;
+        DefaultHandler default_post_handler = NULL;
+        DefaultHandler default_handler = NULL;
+    };
+}
+
 
 #endif
 #endif

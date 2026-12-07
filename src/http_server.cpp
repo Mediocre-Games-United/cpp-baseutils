@@ -253,6 +253,120 @@ void HTTPServer::Response::send() {
 }
 
 
+cbu::HTTPRouter::Server::Server(U16 port) : HTTPServer(port) {
+
+}
+
+bool cbu::HTTPRouter::Server::find_matching_path(umap<Path,token> &root,umap<string,string> &keys,SZ i,const Request &req,std::shared_ptr<Response> res) {
+    if (i >= req.path.size()) return false;
+    Path cand;
+    cand = cand.get_static(req.path[i]);
+    if (root.contains(cand)) { // static
+        i += 1;
+        if (i >= req.path.size()) {
+            auto &r = root[cand];
+            if (r.handler) r.handler(req,res,keys);
+            else return false;
+
+            return true;
+        }
+
+        return find_matching_path(root[cand].sub,keys,i,req,res);
+    }
+    cand = cand.get_variadic("key");
+    if (root.contains(cand)) { // variadic
+        keys[root[cand].key] = req.path[i];
+
+        i += 1;
+        if (i >= req.path.size()) {
+            auto &r = root[cand];
+            if (r.handler) r.handler(req,res,keys);
+            else return false;
+
+            return true;
+        }
+
+        return find_matching_path(root[cand].sub,keys,i,req,res);
+    }
+
+    return false;
+}
+void cbu::HTTPRouter::Server::incoming_async(const Request &req,std::shared_ptr<Response> res) {
+    switch (req.method) {
+        case HTTP::Method::GET: {
+            umap<string,string> keys;
+            if (find_matching_path(get_handlers,keys,0,req,res)) return;
+
+            if (default_get_handler) default_get_handler(req,res);
+            else if (default_handler) default_handler(req,res);
+            return;
+        }
+        case HTTP::Method::POST: {
+            umap<string,string> keys;
+            if (find_matching_path(post_handlers,keys,0,req,res)) return;
+
+            if (default_post_handler) default_post_handler(req,res);
+            else if (default_handler) default_handler(req,res);
+            return;
+        }
+
+        default: {
+            if (default_handler) default_handler(req,res);
+        }
+    }
+}
+
+void cbu::HTTPRouter::Server::get(vector<Path> p,HandlerCB handler) {
+    if (p.empty()) cbu::log_error(true,"router: path cannot be empty");
+    token *latest = NULL;
+    for (Path pt : p) {
+        if (!latest) {
+            get_handlers[pt] = token{
+                .key = pt.match
+            };
+            latest = &get_handlers.at(pt);
+
+            continue;
+        }
+
+        latest->sub[pt] = token{
+            .key = pt.match
+        };
+        latest = &latest->sub.at(pt);
+    }
+
+    latest->handler = handler;
+}
+void cbu::HTTPRouter::Server::post(vector<Path> p,HandlerCB handler) {
+    if (p.empty()) cbu::log_error(true,"router: path cannot be empty");
+    token *latest = NULL;
+    for (Path pt : p) {
+        if (!latest) {
+            post_handlers[pt] = token{};
+            latest = &post_handlers.at(pt);
+
+            continue;
+        }
+
+        latest->sub[pt] = token{};
+        latest = &latest->sub.at(pt);
+    }
+
+    latest->handler = handler;
+}
+
+void cbu::HTTPRouter::Server::default_get(DefaultHandler handler) {
+    default_get_handler = handler;
+}
+void cbu::HTTPRouter::Server::default_post(DefaultHandler handler) {
+    default_post_handler = handler;
+}
+
+void cbu::HTTPRouter::Server::default_fallback(DefaultHandler handler) {
+    default_handler = handler;
+}
+
+
 #endif
 #endif
 #endif
