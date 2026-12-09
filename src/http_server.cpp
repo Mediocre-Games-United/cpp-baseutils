@@ -246,70 +246,172 @@ void HTTPServer::Response::send() {
 cbu::HTTPRouter::Server::Server(U16 port) : HTTPServer(port) {
 
 }
+bool cbu::HTTPRouter::Server::find_matching_path(
+    umap<Path, token> &root,
+    umap<string, string> &keys,
+    SZ i,
+    const Request &req,
+    std::shared_ptr<Response> res)
+{
+    cbu::log_debug("Router: checking path segment " + std::to_string(i));
 
-bool cbu::HTTPRouter::Server::find_matching_path(umap<Path,token> &root,umap<string,string> &keys,SZ i,const Request &req,std::shared_ptr<Response> res) {
-    if (i >= req.path.size()) return false;
+    if (i >= req.path.size()) {
+        cbu::log_debug("Router: no segment available; route does not match");
+        return false;
+    }
+
     Path cand;
     cand = cand.get_static(req.path[i]);
-    if (root.contains(cand)) { // static
+
+    if (root.contains(cand)) {
+        cbu::log_debug("Router: static route matched at segment " + std::to_string(i));
         i += 1;
+
         if (i >= req.path.size()) {
             auto &r = root[cand];
-            if (r.handler) { r.handler(req,res,keys); return true; }
+            if (r.handler) {
+                cbu::log_debug("Router: dispatching static route handler");
+                r.handler(req, res, keys);
+                return true;
+            }
+
+            cbu::log_debug("Router: static route has no handler");
         } else {
-            if (find_matching_path(root[cand].sub,keys,i,req,res)) return true;
+            cbu::log_debug("Router: descending into static route");
+            if (find_matching_path(root[cand].sub, keys, i, req, res)) {
+                return true;
+            }
+            cbu::log_debug("Router: static route branch did not match");
         }
+    } else {
+        cbu::log_debug("Router: no static route at segment " + std::to_string(i));
     }
+
     cand = cand.get_variadic("key");
-    if (root.contains(cand)) { // variadic
+
+    if (root.contains(cand)) {
+        cbu::log_debug("Router: variadic route matched at segment " + std::to_string(i));
         keys[root[cand].key] = req.path[i];
 
         i += 1;
         if (i >= req.path.size()) {
             auto &r = root[cand];
-            if (r.handler) r.handler(req,res,keys);
-            else return false;
+            if (r.handler) {
+                cbu::log_debug("Router: dispatching variadic route handler");
+                r.handler(req, res, keys);
+            } else {
+                cbu::log_debug("Router: variadic route has no handler");
+                return false;
+            }
 
             return true;
         }
 
-        return find_matching_path(root[cand].sub,keys,i,req,res);
+        cbu::log_debug("Router: descending into variadic route");
+        const bool matched = find_matching_path(root[cand].sub, keys, i, req, res);
+        if (!matched) {
+            cbu::log_debug("Router: variadic route branch did not match");
+        }
+        return matched;
     }
 
+    cbu::log_debug("Router: no variadic route; path does not match");
     return false;
 }
-void cbu::HTTPRouter::Server::incoming_async(const Request &req,std::shared_ptr<Response> res) {
+
+void cbu::HTTPRouter::Server::incoming_async(
+    const Request &req,
+    std::shared_ptr<Response> res)
+{
+    cbu::log_debug("Router: incoming async request");
+
     switch (req.method) {
         case HTTP::Method::GET: {
+            cbu::log_debug("Router: handling GET");
+
             if (req.path.empty()) {
-                if (get_handlers.root_handler) get_handlers.root_handler(req,res,{});
+                if (get_handlers.root_handler) {
+                    cbu::log_debug("Router: dispatching GET root handler");
+                    get_handlers.root_handler(req, res, {});
+                } else if (default_get_handler) {
+                    cbu::log_debug("Router: dispatching default GET handler for root");
+                    default_get_handler(req, res);
+                } else if (default_handler) {
+                    cbu::log_debug("Router: dispatching general default handler for root");
+                    default_handler(req, res);
+                } else {
+                    cbu::log_debug("Router: no handler configured for GET root");
+                }
                 return;
             }
-            umap<string,string> keys;
-            if (find_matching_path(get_handlers.routes,keys,0,req,res)) return;
 
-            if (default_get_handler) default_get_handler(req,res);
-            else if (default_handler) default_handler(req,res);
+            umap<string, string> keys;
+            if (find_matching_path(get_handlers.routes, keys, 0, req, res)) {
+                cbu::log_debug("Router: GET route matched");
+                return;
+            }
+
+            if (default_get_handler) {
+                cbu::log_debug("Router: no GET route matched; dispatching default GET handler");
+                default_get_handler(req, res);
+            } else if (default_handler) {
+                cbu::log_debug("Router: no GET route matched; dispatching general default handler");
+                default_handler(req, res);
+            } else {
+                cbu::log_debug("Router: no GET route or fallback handler matched");
+            }
             return;
         }
+
         case HTTP::Method::POST: {
+            cbu::log_debug("Router: handling POST");
+
             if (req.path.empty()) {
-                if (post_handlers.root_handler) post_handlers.root_handler(req,res,{});
+                if (post_handlers.root_handler) {
+                    cbu::log_debug("Router: dispatching POST root handler");
+                    post_handlers.root_handler(req, res, {});
+                } else if (default_post_handler) {
+                    cbu::log_debug("Router: dispatching default POST handler for root");
+                    default_post_handler(req, res);
+                } else if (default_handler) {
+                    cbu::log_debug("Router: dispatching general default handler for root");
+                    default_handler(req, res);
+                } else {
+                    cbu::log_debug("Router: no handler configured for POST root");
+                }
                 return;
             }
-            umap<string,string> keys;
-            if (find_matching_path(post_handlers.routes,keys,0,req,res)) return;
 
-            if (default_post_handler) default_post_handler(req,res);
-            else if (default_handler) default_handler(req,res);
+            umap<string, string> keys;
+            if (find_matching_path(post_handlers.routes, keys, 0, req, res)) {
+                cbu::log_debug("Router: POST route matched");
+                return;
+            }
+
+            if (default_post_handler) {
+                cbu::log_debug("Router: no POST route matched; dispatching default POST handler");
+                default_post_handler(req, res);
+            } else if (default_handler) {
+                cbu::log_debug("Router: no POST route matched; dispatching general default handler");
+                default_handler(req, res);
+            } else {
+                cbu::log_debug("Router: no POST route or fallback handler matched");
+            }
             return;
         }
 
         default: {
-            if (default_handler) default_handler(req,res);
+            cbu::log_debug("Router: unsupported method; checking general default handler");
+            if (default_handler) {
+                cbu::log_debug("Router: dispatching general default handler");
+                default_handler(req, res);
+            } else {
+                cbu::log_debug("Router: no general default handler configured");
+            }
         }
     }
 }
+
 
 void cbu::HTTPRouter::Server::get(vector<Path> p,HandlerCB handler) {
     if (p.empty()) {
@@ -319,17 +421,21 @@ void cbu::HTTPRouter::Server::get(vector<Path> p,HandlerCB handler) {
     token *latest = NULL;
     for (Path pt : p) {
         if (!latest) {
-            get_handlers.routes[pt] = token{
-                .key = pt.match
-            };
+            if (!get_handlers.routes.contains(pt)) {
+                get_handlers.routes[pt] = token{
+                    .key = pt.match
+                };
+            }
             latest = &get_handlers.routes.at(pt);
 
             continue;
         }
 
+        if (!latest->sub.contains(pt)) {
         latest->sub[pt] = token{
             .key = pt.match
         };
+        }
         latest = &latest->sub.at(pt);
     }
 
@@ -343,17 +449,20 @@ void cbu::HTTPRouter::Server::post(vector<Path> p,HandlerCB handler) {
     token *latest = NULL;
     for (Path pt : p) {
         if (!latest) {
-            post_handlers.routes[pt] = token{
-                .key = pt.match
-            };
+            if (!post_handlers.routes.contains(pt)) {
+                post_handlers.routes[pt] = token{
+                    .key = pt.match
+                };
+            }
             latest = &post_handlers.routes.at(pt);
 
             continue;
         }
-
-        latest->sub[pt] = token{
-            .key = pt.match
-        };
+        if (!latest->sub.contains(pt)) {
+            latest->sub[pt] = token{
+                .key = pt.match
+            };
+        }
         latest = &latest->sub.at(pt);
     }
 

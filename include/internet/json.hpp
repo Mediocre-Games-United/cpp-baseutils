@@ -104,7 +104,7 @@ namespace cbu {
         virtual X get_value() = 0;
 
         inline bool is_valid() {
-            if (!json_valid) return false;
+            if (!json_valid) return set_err("parse error");
 
             return is_valid_x();
         }
@@ -114,10 +114,16 @@ namespace cbu {
         inline string to_string() {
             return obj.to_string();
         }
+        inline string get_err() { return err; }
     protected:
+        inline bool set_err(string er) {
+            err = er;
+            return false;
+        }
         json obj;
         virtual bool is_valid_x() = 0;
     private:
+        string err;
         bool json_valid = false;
     };
 }
