@@ -280,6 +280,18 @@ namespace cbu {
         cbu::log_error(true,"Cache path not found");
         return "";
     }
+    inline fpath temp_path()
+    {
+        std::error_code ec;
+        auto path = std::filesystem::temp_directory_path(ec);
+
+        if (!ec) {
+            return fpath(path.string()) / CMP_NAME / APP_NAME;
+        }
+
+        cbu::log_error(true, "Temporary path not found");
+        return "";
+    }
 
     inline void set_file_hidden(fpath path) {
 #ifdef _WIN32
@@ -309,6 +321,9 @@ namespace cbu {
         }
         else if (str.starts_with("cache://")) {
             path = cache_path() / str.substr(8);
+        }
+        else if (str.starts_with("tmp://")) {
+            path = temp_path() / str.substr(6);
         }
         else path = str;
 

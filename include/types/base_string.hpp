@@ -323,6 +323,29 @@ namespace cbu {
                 copy = {};
             }
         }
+        inline void append(string other) {
+            data.insert(data.end(),other.begin(),other.end());
+            try {
+                copy = to_utf8();
+            } catch (error err) {
+                cbu::log_error(false,std::format("string error: {}",err.what()));
+
+                data = {};
+                copy = {};
+            }
+        }
+        inline void append(char *stream,SZ char_count) {
+            copy.append(stream,char_count);
+            try {
+                data = from_utf8(copy);
+            } catch (error err) {
+                cbu::log_error(false,std::format("string error: {}",err.what()));
+
+                data = {};
+                copy = {};
+            }
+        }
+
         inline void erase(size_t index,size_t len) {
             data.erase(data.begin() + index, data.begin() + index + len);
             try {
