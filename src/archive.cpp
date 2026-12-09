@@ -34,6 +34,9 @@ namespace {
 
 }
 
+void BaseArchive::clear() {
+    _entries.clear();
+}
 bool BaseArchive::load_from_stream(BYTEARRAY stream) {
     archive* a = archive_read_new();
     if (!a) {
@@ -148,7 +151,7 @@ bool BaseArchive::load_from_file(fpath apath) {
 }
 
 
-bool BaseArchive::save_to_file(fpath tpath) {
+bool BaseArchive::save_to_file(fpath tpath) const {
 
     auto buildBytes = [tpath,this]() -> BYTEARRAY {
         struct ByteVectorOut {
@@ -218,7 +221,7 @@ bool path_is_unsafe(const std::string& s) {
 }
 bool BaseArchive::read_entry_from_archive(struct archive* a,
                                                 struct archive_entry* entry,
-                                                struct entry *out) {
+                                                struct entry *out) const {
     const char* pathname = archive_entry_pathname(entry);
     if (!pathname) {
         archive_read_data_skip(a);
@@ -316,7 +319,7 @@ bool BaseArchive::read_entry_from_archive(struct archive* a,
 }
 bool BaseArchive::write_entry_to_archive(struct archive* a,
                                                fpath relpath,
-                                               struct entry in) {
+                                               struct entry in) const {
     archive_entry* ent = archive_entry_new();
     if (!ent) return false;
 
@@ -354,7 +357,7 @@ bool BaseArchive::write_entry_to_archive(struct archive* a,
     return true;
 }
 
-bool BaseArchive::has_entry(fpath relpath) {
+bool BaseArchive::has_entry(fpath relpath) const {
     return _entries.contains(relpath);
 }
 void BaseArchive::add_entry(fpath relpath,BYTEARRAY stream) {
@@ -367,33 +370,33 @@ void BaseArchive::add_entry(fpath relpath,BYTEARRAY stream) {
 
     cbu::log_verbose(std::format("Added {} to archive, archive now has {} entries",relpath,_entries.size()));
 }
-BYTEARRAY BaseArchive::get_entry(fpath relpath) {
+BYTEARRAY BaseArchive::get_entry(fpath relpath) const {
     if (!has_entry(relpath)) cbu::log_error(true,std::format("{} does not exist in archive!",relpath));
 
-    return _entries[relpath].data;
+    return _entries.at(relpath).data;
 }
 
 
-void ArchiveTarGZ::set_read_filters(archive *a) {
+void ArchiveTarGZ::set_read_filters(archive *a) const{
     cbu::log_verbose("read archive: filter=gzip, format=gnutar");
 
     archive_read_support_filter_gzip(a);
     archive_read_support_format_tar(a);
 }
-void ArchiveTarGZ::set_write_filters(archive *a) {
+void ArchiveTarGZ::set_write_filters(archive *a) const{
     cbu::log_verbose("write archive: filter=gzip, format=gnutar");
 
     archive_write_add_filter_gzip(a);
     archive_write_set_format_gnutar(a);
 }
-void ArchiveTarXZ::set_read_filters(archive *a) {
+void ArchiveTarXZ::set_read_filters(archive *a) const{
     cbu::log_verbose(std::format("read archive: filter=xz, level={}, format=gnutar",lvl));
     archive_read_support_filter_xz(a);
     archive_read_support_format_tar(a);
 
     archive_read_set_options(a,std::format("xz:compression-level={}",lvl).c_str());
 }
-void ArchiveTarXZ::set_write_filters(archive *a) {
+void ArchiveTarXZ::set_write_filters(archive *a) const{
     cbu::log_verbose(std::format("write archive: filter=xz, level={}, format=gnutar",lvl));
 
     archive_write_add_filter_xz(a);
@@ -401,19 +404,19 @@ void ArchiveTarXZ::set_write_filters(archive *a) {
 
     archive_write_set_options(a,std::format("xz:compression-level={}",lvl).c_str());
 }
-void ArchiveZIP::set_read_filters(archive *a) {
+void ArchiveZIP::set_read_filters(archive *a) const{
     cbu::log_verbose("read archive: format=zip");
     archive_read_support_format_zip(a);
 }
-void ArchiveZIP::set_write_filters(archive *a) {
+void ArchiveZIP::set_write_filters(archive *a) const{
     cbu::log_verbose("write archive: format=zip");
     archive_write_set_format_zip(a);
 }
-void ArchiveTar::set_read_filters(archive *a) {
+void ArchiveTar::set_read_filters(archive *a) const{
     cbu::log_verbose("read archive: format=gnutar");
     archive_read_support_format_tar(a);
 }
-void ArchiveTar::set_write_filters(archive *a) {
+void ArchiveTar::set_write_filters(archive *a) const{
     cbu::log_verbose("write archive: format=gnutar");
 
     archive_write_set_format_gnutar(a);

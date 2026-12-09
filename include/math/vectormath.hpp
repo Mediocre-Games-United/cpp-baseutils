@@ -102,6 +102,9 @@ namespace cbu {
         size_t size() const {
             return objects.size();
         }
+        bool empty() const {
+            return objects.empty();
+        }
 
         vector<obj*> objects{};
         umap<obj*,size_t> indexes{};
