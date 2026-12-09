@@ -8,13 +8,14 @@
 #include "json.hpp"
 #include "logger.hpp"
 #include "internet.hpp"
+#include "file.hpp"
+#include "base_types.hpp"
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_SERVER_ENABLED
 #ifdef CBU_HTTP_ENABLED
 
 
-#include "base_types.hpp"
 
 namespace cbu {
     class HTTPServer {
@@ -48,8 +49,10 @@ namespace cbu {
 
             // will delete the object immediately after send is succesful, object should be discarded after calling this
             void send();
+            void send_file(fpath f);
             inline boost::asio::ip::tcp::socket &socket() { return _socket; }
             boost::beast::http::response<boost::beast::http::string_body> _res;
+            boost::beast::http::response<boost::beast::http::file_body> _fres;
         private:
             boost::asio::ip::tcp::socket _socket;
         };

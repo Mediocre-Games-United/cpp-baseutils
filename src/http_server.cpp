@@ -1,4 +1,5 @@
 #include "http_server.hpp"
+#include <boost/beast/core/error.hpp>
 #include <netdb.h>
 
 #ifdef CBU_INTERNET_ENABLED
@@ -197,6 +198,7 @@ HTTPServer::Response::Response() : _socket(internet_io.context()) {
 }
 void HTTPServer::Response::set_req(boost::beast::http::request<boost::beast::http::string_body> req) {
     _res = {boost::beast::http::status::not_found,req.version()};
+    _fres = {boost::beast::http::status::ok,req.version()};
 }
 HTTPServer::Response *HTTPServer::Response::set_header(string key,string val) {
     _res.set(key.to_string(),val.to_string());
@@ -240,6 +242,54 @@ void HTTPServer::Response::send() {
                 boost::asio::ip::tcp::socket::shutdown_both, ignored);
             self->_socket.close(ignored);
         });
+}
+void HTTPServer::Response::send_file(fpath f) {
+    boost::beast::error_code ec;
+    _fres.body().open(f,boost::beast::file_mode::scan,ec);
+    if (ec) {
+        cbu::log_warn(ec.message());
+
+        boost::beast::http::response<boost::beast::http::string_body> err = {
+            boost::beast::http::status::not_found,_fres.version()
+        };
+
+        err.set(boost::beast::http::field::content_type, "text/plain");
+        err.body() = "File not found";
+        err.prepare_payload();
+
+        auto self = shared_from_this();
+        boost::beast::http::async_write(_socket,err,[self](boost::beast::error_code ec,SZ) {
+            if (ec) {
+                cbu::log_warn(
+                    std::format("HTTP async_write error: {}", ec.message()));
+            }
+
+            boost::system::error_code ignored;
+            self->_socket.shutdown(
+                boost::asio::ip::tcp::socket::shutdown_both, ignored);
+            self->_socket.close(ignored);
+        });
+
+        return;
+    }
+
+    _fres.set(boost::beast::http::field::content_type,std::format("{}",f.extension()));
+    _fres.set(boost::beast::http::field::content_disposition,std::format("attachment; filename=\"{}\"",f.filename()));
+    _fres.keep_alive(false);
+    _fres.prepare_payload();
+
+    auto self = shared_from_this();
+    boost::beast::http::async_write(_socket,_fres,[self](boost::beast::error_code ec,SZ) {
+        if (ec) {
+            cbu::log_warn(
+                std::format("HTTP async_write error: {}", ec.message()));
+        }
+
+        boost::system::error_code ignored;
+        self->_socket.shutdown(
+            boost::asio::ip::tcp::socket::shutdown_both, ignored);
+        self->_socket.close(ignored);
+    });
 }
 
 
