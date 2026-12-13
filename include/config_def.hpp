@@ -4,18 +4,30 @@
 #error Please include find_config.hpp instead of config_def.hpp or config.hpp!
 #endif
 
+#ifndef CMP_NAME
 #define CMP_NAME "mgu"
+#endif
+#ifndef APP_NAME
 #define APP_NAME "<no app name found, define APP_NAME in config.hpp!>"
+#endif
+#ifndef APP_NAME_FULL
 #define APP_NAME_FULL "<no full app name found, define APP_NAME_FULL in config.hpp!>"
+#endif
+#ifndef APP_HTTP_USERAGENT
 #define APP_HTTP_USERAGENT (APP_NAME "/" VERSION_STRING)
+#endif
 
+#ifndef APP_ID
 #define APP_ID          (CMP_NAME ":" APP_NAME)
+#endif
 
 #ifndef APP_ID_FULL
 #define APP_ID_FULL "com.example." APP_NAME
 #endif
 
+#ifndef STUDIO_NAME
 #define STUDIO_NAME "Mediocre Games United"
+#endif
 
 #ifndef GIT_COMMIT
 #define GIT_COMMIT "unknown"
