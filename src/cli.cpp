@@ -1,21 +1,54 @@
 #include "cli.hpp"
-#include <termios.h>
+
+#include <cerrno>
 #include <iostream>
+#include <poll.h>
+#include <termios.h>
 #include <unistd.h>
 
-
 static termios old_settings{};
-static std::string sticky_input = "";
+static std::string sticky_input;
+static std::string last_string;
 static bool is_cli_mode = false;
-static std::string last_string = "";
+static bool input_active = false;
+static std::size_t cursor_pos = 0;
+static std::string previous_string;
+static std::string draft_string;
+static bool history_selected = false;
+
 
 static void update() {
-    if (!is_cli_mode) return;
+    if (!is_cli_mode || !input_active) return;
 
     std::cout << '\r' << "\x1b[2K"
-    << sticky_input << last_string
-    << std::flush;
+    << sticky_input << last_string;
+
+    const std::size_t chars_after_cursor = last_string.size() - cursor_pos;
+    if (chars_after_cursor > 0)
+        std::cout << "\x1b[" << chars_after_cursor << 'D';
+
+    std::cout << std::flush;
 }
+
+// Read one byte only if it arrives within the timeout.
+static bool read_byte(unsigned char& c, int timeout_ms) {
+    pollfd pfd{STDIN_FILENO, POLLIN, 0};
+    int result;
+
+    do {
+        result = poll(&pfd, 1, timeout_ms);
+    } while (result == -1 && errno == EINTR);
+
+    if (result <= 0) return false;
+
+    ssize_t n;
+    do {
+        n = ::read(STDIN_FILENO, &c, 1);
+    } while (n == -1 && errno == EINTR);
+
+    return n == 1;
+}
+
 void cbu::cli_init() {
     if (tcgetattr(STDIN_FILENO, &old_settings) == -1) return;
 
@@ -27,179 +60,148 @@ void cbu::cli_init() {
     if (tcsetattr(STDIN_FILENO, TCSANOW, &settings) == -1) return;
 
     is_cli_mode = true;
-    update();
 }
 
 void cbu::cli_deinit() {
-    if (is_cli_mode) {
+    input_active = false;
+
+    if (is_cli_mode)
         tcsetattr(STDIN_FILENO, TCSANOW, &old_settings);
-    }
+
     is_cli_mode = false;
 }
-void cbu::cli_input(string txt, ansi_color_code color) { // should be at the very bottom
+
+void cbu::cli_input(string txt, ansi_color_code color) {
     sticky_input = ansi_wrap_string(std::format("{}: ", txt), color);
-    update();
+    update(); // Prints only if cli_get_string() is currently active.
 }
+
 void cbu::cli_output(string txt, ansi_color_code color) {
     detail::logger_out(std::format("{}\n", ansi_wrap_string(txt, color)));
 }
 
-
 void cbu::detail::logger_out(std::string r) {
-    if (!is_cli_mode) {
+    if (!is_cli_mode || !input_active) {
         std::cout << r << std::flush;
         return;
     }
 
-    // Clear the input line, print the log, then redraw the prompt and input.
-    std::cout << '\r' << "\x1b[2K"
-    << r
-    << sticky_input << last_string
-    << std::flush;
+    // Print the log above the active prompt, then redraw the input.
+    std::cout << '\r' << "\x1b[2K" << r;
+    if (r.empty() || r.back() != '\n')
+        std::cout << '\n';
+
+    update();
 }
 
 string cbu::cli_get_string() {
     if (!is_cli_mode) return {};
 
     last_string.clear();
+    cursor_pos = 0;
+    history_selected = false;
+    draft_string.clear();
+    input_active = true;
     update();
 
     for (;;) {
         unsigned char c;
-        const ssize_t n = ::read(STDIN_FILENO, &c, 1);
-
-        if (n == -1) {
-            if (errno == EINTR) continue;
-            break;
-        }
-        if (n == 0) break;
-
-        if (c == 3) { // Ctrl+C, since ISIG is disabled
+        if (!read_byte(c, -1)) {
+            input_active = false;
             last_string.clear();
-            update();
+            return {};
+        }
+
+        if (c == 3) { // Ctrl+C
+            input_active = false;
+            last_string.clear();
+            std::cout << '\n' << std::flush;
             return {};
         }
 
         if (c == '\n' || c == '\r') {
-            string result = last_string;
+            std::string result = last_string;
+            if (!result.empty()) previous_string = result;
+
+            input_active = false;
             last_string.clear();
             std::cout << '\n' << std::flush;
             return result;
         }
 
-        if (c == 8 || c == 127) { // Backspace on common terminals
-            if (!last_string.empty()) {
-                last_string.pop_back();
+        if (c == 27) { // Escape sequence, commonly used for arrow keys
+            unsigned char second, third;
+            if (!read_byte(second, 30) || second != '[' ||
+                !read_byte(third, 30)) {
+                continue;
+                }
+
+                switch (third) {
+                    case 'A': // Up: select previous submitted string
+                        if (!previous_string.empty() && !history_selected) {
+                            draft_string = last_string;
+                            last_string = previous_string;
+                            cursor_pos = last_string.size();
+                            history_selected = true;
+                        }
+                        break;
+
+                    case 'B': // Down: deselect history and restore the draft
+                        if (history_selected) {
+                            last_string = draft_string;
+                            cursor_pos = last_string.size();
+                            history_selected = false;
+                        }
+                        break;
+
+                    case 'D': // Left
+                        if (cursor_pos > 0) --cursor_pos;
+                        break;
+
+                    case 'C': // Right
+                        if (cursor_pos < last_string.size()) ++cursor_pos;
+                        break;
+
+                    case 'H': // Home
+                        cursor_pos = 0;
+                        break;
+
+                    case 'F': // End
+                        cursor_pos = last_string.size();
+                        break;
+
+                    case '3': // Delete is usually ESC [ 3 ~
+                        if (read_byte(second, 30) && second == '~' &&
+                            cursor_pos < last_string.size()) {
+                            last_string.erase(cursor_pos, 1);
+                            }
+                            break;
+
+                    default:
+                        break;
+                }
+
+                update();
+                continue;
+        }
+
+        if (c == 8 || c == 127) { // Backspace
+            if (cursor_pos > 0) {
+                last_string.erase(cursor_pos - 1, 1);
+                --cursor_pos;
                 update();
             }
             continue;
         }
 
         if (c >= 32 && c <= 126) { // Printable ASCII
-            last_string.push_back(static_cast<char>(c));
+            last_string.insert(last_string.begin() + cursor_pos,
+                               static_cast<char>(c));
+            ++cursor_pos;
             update();
         }
     }
-
-    last_string.clear();
-    return {};
 }
 
 
-bool cbu::cli_get_valid_string(string *target) {
-    string raw = cbu::cli_get_string();
-    if (raw.empty())
-        return false;
 
-    *target = raw;
-    return true;
-}
-bool cbu::cli_get_valid_dirpath(fpath *target, fpath cwd) {
-    cli_output("Welcome to the directory select utility!");
-    string cmd;
-    while (true) {
-        cli_input(std::format("@[{}]: q to cancel h to help", cwd));
-        cmd = cli_get_string();
-        if (cmd == "h") {
-            cli_output("[ls] list the current directory\n[cd] change working "
-            "directory\n[s] submit current directory\n[q] cancel");
-            continue;
-        }
-        if (cmd == "q") {
-            return false;
-        }
-        if (cmd == "s") {
-            log_debug(std::format("Submitting directory {}", cwd));
-            break;
-        }
-        if (cmd == "ls") {
-            auto ret = iterate_dir(cwd);
-            bool is_empty = true;
-            for (auto &s : ret) {
-                if (!std::filesystem::is_directory(s))
-                    continue;
-                is_empty = false;
-                auto rel = std::filesystem::relative(s, cwd);
-                cli_output(std::format("{}", fpath(rel)));
-            }
-            if (is_empty)
-                cli_output("Current working directory empty");
-            continue;
-        }
-        if (cmd.starts_with("cd ")) {
-            string sub = cmd.substr(3);
-            fpath n = cwd / sub;
-            n = std::filesystem::path(n).lexically_normal();
-            if (!std::filesystem::is_directory(n)) {
-                log_warn(std::format("{} is not a directory!", n));
-                continue;
-            }
-
-            cwd = n;
-        }
-    }
-
-    *target = cwd;
-    return true;
-}
-bool cbu::cli_get_valid_int(int *target, int min, int max,
-                       bool default_enabled, int default_value) {
-    string str = cbu::cli_get_string();
-    if (str.empty()) {
-        if (default_enabled) {
-            *target = default_value;
-            return true;
-        }
-        return false;
-    }
-    int raw = atoi(str);
-    if (raw < min)
-        return false;
-    if (raw > max)
-        return false;
-    *target = raw;
-
-    return true;
-                       }
-                       bool cbu::cli_get_valid_bool(bool *target, bool default_enabled,
-                                               bool default_value) {
-                           string raw = cbu::cli_get_string();
-                           if (raw.empty()) {
-                               if (default_enabled)
-                                   return default_value;
-                               return false;
-                           }
-                           raw = raw.to_uppercase();
-                           if (raw == "TRUE" || raw == "YES" || raw == "Y" || raw == "T") {
-                               *target = true;
-                               return true;
-                           }
-                           if (raw == "FALSE" || raw == "NO" || raw == "N" || raw == "F") {
-                               *target = false;
-                               return true;
-                           }
-                           if (default_enabled)
-                               return default_value;
-
-                           return false;
-                                               }
