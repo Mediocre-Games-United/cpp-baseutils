@@ -1,80 +1,106 @@
+// shell.cpp
 #include "shell.hpp"
-#include "logger.hpp"
-#include <format>
 
-U8 cbu::detail::run_shell_command(
-    fpath directory,
-    string command,
-    std::string* output
-) {
-    cbu::log_debug(std::format("Running command {} in {}",command,directory));
-    int pipefd[2] = {-1, -1};
+#include <cerrno>
+#include <fcntl.h>
+#include <filesystem>
+#include <string>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
-    if (output != nullptr) {
-        output->clear();
-        if (pipe(pipefd) == -1)
-            return 255;
-    }
+namespace cbu::detail {
+    namespace {
 
-    const pid_t pid = fork();
-    if (pid == -1) {
-        if (pipefd[0] != -1) close(pipefd[0]);
-        if (pipefd[1] != -1) close(pipefd[1]);
-        return 255;
-    }
+        U8 wait_for_child(pid_t pid) {
+            int status = 0;
 
-    if (pid == 0) {
-        if (output != nullptr) {
-            close(pipefd[0]);
-            if (dup2(pipefd[1], STDOUT_FILENO) == -1 or dup2(pipefd[1], STDERR_FILENO) == -1) {
-                cbu::log_error(false,std::format("dup2 failed"));
-                _exit(126);
+            while (waitpid(pid, &status, 0) == -1) {
+                if (errno == EINTR)
+                    continue;
+                return 255; // Could not retrieve child status.
             }
-            close(pipefd[1]);
+
+            if (WIFEXITED(status))
+                return static_cast<U8>(WEXITSTATUS(status));
+
+            return 255; // The process was terminated by a signal.
         }
 
-        if (chdir(directory.c_str()) == -1) {
-            cbu::log_error(false,std::format("chdir to {} failed",directory));
-            _exit(126);
+        pid_t start_shell(const fpath& dir, const std::string& cmd,
+                          int stdout_fd, int stderr_fd, int stdin_fd) {
+            const pid_t pid = fork();
+            if (pid != 0) return pid; // Child PID, or -1 on failure.
+
+            if (chdir(dir.c_str()) == -1) _exit(126);
+
+            if (stdin_fd >= 0 && dup2(stdin_fd, STDIN_FILENO) == -1)
+                _exit(126);
+            if (stdout_fd >= 0 && dup2(stdout_fd, STDOUT_FILENO) == -1)
+                _exit(126);
+            if (stderr_fd >= 0 && dup2(stderr_fd, STDERR_FILENO) == -1)
+                _exit(126);
+
+            execl("/bin/sh", "sh", "-c", cmd.c_str(), static_cast<char*>(nullptr));
+            _exit(127);
+                          }
+
+    } // namespace
+
+    U8 run_shell_command_capture(fpath dir, string cmd, std::string* out) {
+        if (!out)
+            return 255;
+
+        out->clear();
+
+        int pipe_fd[2];
+        if (pipe(pipe_fd) == -1)
+            return 255;
+
+        const int null_fd = open("/dev/null", O_RDONLY);
+        if (null_fd == -1) {
+            close(pipe_fd[0]);
+            close(pipe_fd[1]);
+            return 255;
         }
 
-        execl("/bin/sh", "sh", "-c", command.c_str(),
-              static_cast<char*>(nullptr));
-        _exit(127);
-    }
+        const std::string command(cmd);
+        const pid_t pid = start_shell(dir, command, pipe_fd[1], pipe_fd[1], null_fd);
 
-    if (output != nullptr) {
-        close(pipefd[1]);
+        close(null_fd);
+        close(pipe_fd[1]);
+
+        if (pid == -1) {
+            close(pipe_fd[0]);
+            return 255;
+        }
 
         char buffer[4096];
-        ssize_t n;
+        for (;;) {
+            const ssize_t n = read(pipe_fd[0], buffer, sizeof(buffer));
+            if (n > 0) {
+                out->append(buffer, static_cast<std::size_t>(n));
+            } else if (n == 0) {
+                break;
+            } else if (errno != EINTR) {
+                close(pipe_fd[0]);
+                wait_for_child(pid);
+                return 255;
+            }
+        }
 
-        while ((n = read(pipefd[0], buffer, sizeof(buffer))) > 0)
-            output->append(buffer, static_cast<std::size_t>(n));
-
-        close(pipefd[0]);
-    } else if (isatty(STDIN_FILENO)) {
-        // Give the child the terminal while it runs.
-        setpgid(pid, pid);
-        const pid_t originalForegroundGroup = tcgetpgrp(STDIN_FILENO);
-        if (originalForegroundGroup != -1)
-            tcsetpgrp(STDIN_FILENO, pid);
+        close(pipe_fd[0]);
+        return wait_for_child(pid);
     }
 
-    int status;
-    while (waitpid(pid, &status, 0) == -1) {
-        if (errno != EINTR)
+    U8 run_shell_command_stream(fpath dir, string cmd) {
+        const std::string command(cmd);
+        const pid_t pid = start_shell(dir, command, -1, -1, -1);
+
+        if (pid == -1)
             return 255;
+
+        return wait_for_child(pid);
     }
 
-    if (output == nullptr && isatty(STDIN_FILENO)) {
-        const pid_t originalForegroundGroup = getpgrp();
-        tcsetpgrp(STDIN_FILENO, originalForegroundGroup);
-    }
-
-    if (WIFEXITED(status))
-        return static_cast<U8>(WEXITSTATUS(status));
-    if (WIFSIGNALED(status))
-        return static_cast<U8>(128 + WTERMSIG(status));
-    return 255;
-}
+} // namespace cbu::detail

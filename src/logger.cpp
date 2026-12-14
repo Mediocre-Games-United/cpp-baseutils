@@ -1,6 +1,7 @@
 #include "logger.hpp"
 #include "ansi.hpp"
 #include "cbu_state.hpp"
+#include "cli.hpp"
 #include "file.hpp"
 #include <chrono>
 #include <filesystem>
@@ -85,10 +86,10 @@ void cbu::finish_log_saving() {
     log_file_stream.close();
 
     auto now = std::chrono::system_clock::now();
-    fpath name = cbu::get_parent_dir() / "logs" / std::format("{}_{}.log.xz",log_name,now);
+    fpath name = cbu::get_parent_dir() / "logs" / std::format("{}_{}.log.gz",log_name,now);
 
     BYTEARRAY stream = cbu::require_file_binary_path(latest);
-    BYTEARRAY comp = cbu::compress::xz::compress(stream,6);
+    BYTEARRAY comp = cbu::compress::gz::compress(stream);
     cbu::write_to_file_safe_binary(name,comp);
 }
 
@@ -96,11 +97,11 @@ namespace cbu::detail {
     inline void print_log(const char* color, const char* label, const std::string& txt) {
         log_txt(std::format("{}: {}\n",label,txt));
 
-        if (cbu::detail::colors_enabled() && color[0] != '\0') {
-            std::printf("%s%s: %s\033[0m\n", color, label, txt.c_str());
-        } else {
-            std::printf("%s: %s\n", label, txt.c_str());
-        }
+        std::string out;
+        if (cbu::detail::colors_enabled() && color[0] != '\0') out = std::format("{}{}: {}\033[0m\n",color,label,txt);
+        else out = std::format("{}: {}\n",label,txt);
+
+        logger_out(out);
     }
 }  // namespace detail
 
