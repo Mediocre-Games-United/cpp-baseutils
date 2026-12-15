@@ -358,7 +358,7 @@ namespace cbu {
     inline BYTEARRAY require_file_binary(fpath path) {
         return require_file_binary_path(resolve_path(path));
     }
-    inline void write_to_file_safe(fpath fpath,string &data) {
+    inline void write_to_file_safe(fpath fpath,string data) {
         cbu::log_debug(std::format("Writing safe to file {}",fpath));
         if (fpath.has_parent_path()) {
             std::filesystem::create_directories(fpath.parent_path());
