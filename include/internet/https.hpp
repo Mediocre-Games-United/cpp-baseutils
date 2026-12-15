@@ -17,13 +17,15 @@
 #include <openssl/tls1.h>
 #include "find_config.hpp"
 
-class HTTPSAsync : public cbu::HTTP {
-public:
-    HTTPSAsync(cb callback);
+namespace cbu::detail {
+    class HTTPSAsync : public cbu::HTTPBase {
+    public:
+        HTTPSAsync(HTTP::cb callback);
 
-    void run_async() override;
-    boost::asio::ssl::stream<boost::beast::tcp_stream> _stream;
-};
+        void run_async() override;
+        boost::asio::ssl::stream<boost::beast::tcp_stream> _stream;
+    };
+}
 
 
 #endif

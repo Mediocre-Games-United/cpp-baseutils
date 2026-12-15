@@ -20,8 +20,9 @@
 
 
 using namespace cbu;
+using namespace cbu::HTTP;
 
-HTTP::RBase::RBase(string host,string path) : host(host), path(path) {
+HTTP::RBase::RBase(URI uri) : uri(uri) {
 
 }
 
@@ -38,47 +39,47 @@ void HTTP::RBase::remove_header(string header) {
 void HTTP::Request::set_timeout(F64 n) {
     timeout = n;
 }
-HTTP::Request::Request(string host,string path,U16 port) : RBase(host,path), port(port) {
+HTTP::Request::Request(URI uri,U16 port) : RBase(uri), port(port) {
 
 }
-HTTP::GetRequest::GetRequest(string host,string path,U16 port) : Request(host,path,port) {
+HTTP::GetRequest::GetRequest(URI uri,U16 port) : Request(uri,port) {
     _request.version(11); // HTTP/1.1
     _request.method(boost::beast::http::verb::get);
-    _request.target(path.c_str());
-    _request.set(boost::beast::http::field::host,host.c_str());
+    _request.target(uri.path.c_str());
+    _request.set(boost::beast::http::field::host,uri.host.c_str());
     _request.set(boost::beast::http::field::user_agent,APP_HTTP_USERAGENT);
     _request.prepare_payload();
 }
-HTTP::PostRequest::PostRequest(string host,string path,string body,U16 port) : Request(host,path,port) {
+HTTP::PostRequest::PostRequest(URI uri,string body,U16 port) : Request(uri,port) {
     set_body(body);
     _request.version(11); // HTTP/1.1
     _request.method(boost::beast::http::verb::post);
-    _request.target(path.c_str());
-    _request.set(boost::beast::http::field::host,host.c_str());
+    _request.target(uri.path.c_str());
+    _request.set(boost::beast::http::field::host,uri.host.c_str());
     _request.set(boost::beast::http::field::user_agent,APP_HTTP_USERAGENT);
     _request.body() = body.c_str();
     _request.prepare_payload(); // sets Content-Length
 }
 
-HTTP::Response::Response(ResponseStatus stat,U32 code) : RBase("",""), status(stat), response_code(code) {
+HTTP::Response::Response(ResponseStatus stat,U32 code) : RBase({}), status(stat), response_code(code) {
 
 }
-HTTP::Response::Response(string host,string path,boost::beast::http::message<false,boost::beast::http::basic_string_body<char>> res) : RBase(host,path), status(ResponseStatus::OK), response_code(res.result_int()) {
+HTTP::Response::Response(URI uri,boost::beast::http::message<false,boost::beast::http::basic_string_body<char>> res) : RBase(uri), status(ResponseStatus::OK), response_code(res.result_int()) {
     set_body(res.body());
     for (auto &field : res) {
         set_header(std::string(field.name_string()),std::string(field.value()));
     }
 }
 
-HTTP::HTTP(cb callback) : _resolver(boost::asio::make_strand(internet_io.context())), _callback(callback) {
+HTTPBase::HTTPBase(HTTP::cb callback) : _resolver(boost::asio::make_strand(internet_io.context())), _callback(callback) {
 
 }
-HTTP::~HTTP() {
+HTTPBase::~HTTPBase() {
     std::lock_guard lock(state_lock);
     if (!_res) cbu::log_error(true,"HTTPRequest destroyed before finishing");
 }
 
-void HTTP::callback(bool success,Response res) {
+void HTTPBase::callback(bool success,Response res) {
     std::lock_guard lock(state_lock);
     _req.reset();
     res.set_request_time(timer.previous_delta());
@@ -89,14 +90,14 @@ void HTTP::callback(bool success,Response res) {
     else cbu::log_network(std::format("HTTP Request succesful in {}",os_format_time(res.request_time)));
 }
 
-void HTTP::poll_sync(std::unique_ptr<HTTP> &handle,F64 delay) {
+void cbu::HTTP::poll_sync(std::unique_ptr<HTTPBase> &handle,F64 delay) {
     while (!handle->is_completed) {
         std::this_thread::sleep_for(std::chrono::duration<F64>(delay));
         handle->poll_async();
     }
     handle.reset();
 }
-void HTTP::poll_async() {
+void HTTPBase::poll_async() {
     if (is_completed) return;
 
     std::lock_guard lock(state_lock);
@@ -140,15 +141,15 @@ void HTTP::PostRequest::http_write_async(boost::beast::tcp_stream &stream,func<v
 }
 
 
-class HTTPAsync : public HTTP {
+class HTTPAsync : public HTTPBase {
 public:
-    HTTPAsync(cb callback) : HTTP(callback), _stream(_resolver.get_executor()) {
+    HTTPAsync(cb callback) : HTTPBase(callback), _stream(_resolver.get_executor()) {
 
     }
 
     void run_async() override {
         timer.set_baseline();
-        _resolver.async_resolve(std::string(_req.get()->host),std::format("{}",get_port(80,_req.get()->port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
+        _resolver.async_resolve(std::string(_req.get()->uri.host),std::format("{}",get_port(80,_req.get()->port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
             if (ec) {
                 cbu::log_network(std::format("HTTP async_resolve failed: {}",ec.message()));
                 callback(false,Response(ResponseStatus::DNS_FAILURE,0));
@@ -179,7 +180,7 @@ public:
                         boost::beast::error_code ignored;
                         boost::system::error_code sys = _stream.socket().shutdown(boost::asio::ip::tcp::socket::shutdown_both,ignored);
 
-                        callback(true,{_req.get()->host,_req.get()->path,_response});
+                        callback(true,{_req.get()->uri,_response});
                     });
                 });
             });
@@ -190,33 +191,33 @@ public:
 };
 
 
-HTTP *HTTP::get_schema(Schema sc,cb callback) {
+HTTPBase *HTTPBase::get_schema(Schema sc,cb callback) {
     switch (sc) {
         case HTTP::Schema::HTTP: {
             return new HTTPAsync(callback);
         }
         case HTTP::Schema::HTTPS: {
-            return new HTTPSAsync(callback);
+            return new detail::HTTPSAsync(callback);
         }
     }
 }
-std::unique_ptr<HTTP> HTTP::get(Schema sc,GetRequest *req,cb callback) {
+std::unique_ptr<HTTPBase> cbu::HTTP::get(GetRequest *req,cb callback) {
     cbu::log_network("Sending GET Request");
-    HTTP *r = get_schema(sc,callback);
+    HTTPBase *r = HTTPBase::get_schema(req->uri.schema,callback);
     r->_req.reset(req);
     r->run_async();
 
-    std::unique_ptr<HTTP> ptr = NULL;
+    std::unique_ptr<HTTPBase> ptr = NULL;
     ptr.reset(r);
     return std::move(ptr);
 }
-std::unique_ptr<HTTP> HTTP::post(Schema sc,PostRequest *req,string body,cb callback) {
+std::unique_ptr<HTTPBase> cbu::HTTP::post(PostRequest *req,string body,cb callback) {
     cbu::log_network("Sending POST Request");
-    HTTP *r = get_schema(sc,callback);
+    HTTPBase *r = HTTPBase::get_schema(req->uri.schema,callback);
     r->_req.reset(req);
     r->run_async();
 
-    std::unique_ptr<HTTP> ptr = NULL;
+    std::unique_ptr<HTTPBase> ptr = NULL;
     ptr.reset(r);
     return std::move(ptr);
 }

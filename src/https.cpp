@@ -18,6 +18,8 @@
 
 
 using namespace cbu;
+using namespace cbu::detail;
+using namespace cbu::HTTP;
 
 void HTTP::GetRequest::https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) {
     boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
@@ -44,7 +46,7 @@ void HTTP::PostRequest::https_write_async(boost::asio::ssl::stream<boost::beast:
     });
 }
 
-HTTPSAsync::HTTPSAsync(cb callback) : HTTP(callback), _stream(boost::asio::make_strand(internet_io.context()),internet_io.ssl()) {
+HTTPSAsync::HTTPSAsync(HTTP::cb callback) : HTTPBase(callback), _stream(boost::asio::make_strand(internet_io.context()),internet_io.ssl()) {
 
 }
 inline U16 get_port(U16 og,U16 ov) {
@@ -54,7 +56,7 @@ inline U16 get_port(U16 og,U16 ov) {
 }
 void HTTPSAsync::run_async() {
     timer.set_baseline();
-    std::string host = std::string(_req->host);
+    std::string host = std::string(_req->uri.host);
 
     _stream.set_verify_mode(boost::asio::ssl::verify_peer);
     _stream.set_verify_callback(
@@ -123,8 +125,7 @@ void HTTPSAsync::run_async() {
                                         }
 
                                         callback(true, {
-                                            _req.get()->host,
-                                                 _req.get()->path,
+                                            _req.get()->uri,
                                                  _response
                                         });
                                     });
