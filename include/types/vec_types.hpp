@@ -54,6 +54,9 @@ public:
         y /= n;
         return *this;
     }
+    inline bool operator==(const vec &other) const {
+        return x == other.x and y == other.y;
+    }
 
     inline F64 magnitude() const {
         return std::sqrt(x * x + y * y);
