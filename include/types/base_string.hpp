@@ -388,7 +388,7 @@ namespace cbu {
             for (size_t i = 0; i < data.size(); i ++) {
                 if (data[i] != c) continue;
 
-                *pos = i;
+                if (pos) *pos = i;
                 return true;
             }
 

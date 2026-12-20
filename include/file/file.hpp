@@ -140,9 +140,70 @@ namespace cbu {
             return std::filesystem::is_regular_file(p);
         }
 
+        const string &get_err() const {
+            return latest_err;
+        }
+
+        inline bool read(string *out) {
+            assert(out != NULL);
+            std::ifstream file{p,std::ios::in};
+            if (!file) return set_err(std::format("Failed to open file {}",copy));
+
+            std::ostringstream ss;
+            ss << file.rdbuf();
+            *out = ss.str();
+            return true;
+        }
+        inline bool read(vector<U8> *out) {
+            std::ifstream file(p,std::ios::binary | std::ios::in);
+            if (!file) return set_err(std::format("Failed to open file {}",copy));
+
+            file.seekg(0, std::ios::end);
+            std::streamsize size = file.tellg();
+            if (size < 0) return set_err("Invalid stream size");
+            file.seekg(0, std::ios::beg);
+
+            std::vector<unsigned char> data(static_cast<size_t>(size));
+            if (size > 0 && !file.read(reinterpret_cast<char*>(data.data()), size)) return set_err("File read failed");
+
+            *out = data;
+            return true;
+        }
+
+        inline bool write(string data) {
+            if (has_parent_path()) {
+                std::filesystem::create_directories(parent_path());
+            }
+
+            std::ofstream ofs{p, std::ios::binary | std::ios::trunc};
+            if (!ofs) return set_err(std::format("Failed to open file {}",copy));
+            ofs.write(std::string(data).data(), static_cast<std::streamsize>(data.size()));
+            if (!ofs) return set_err("Write error");
+
+            return true;
+        }
+        inline bool write(const vector<U8> &data) {
+            if (has_parent_path()) {
+                std::filesystem::create_directories(parent_path());
+            }
+
+            std::ofstream ofs(p, std::ios::binary | std::ios::out | std::ios::trunc);
+            if (!ofs) return set_err(std::format("Failed to open file {}",copy));
+            ofs.write(reinterpret_cast<const char*>(data.data()),
+                      static_cast<std::streamsize>(data.size()));
+            if (!ofs) return set_err("Write error");
+
+            return true;
+        }
     private:
         std::filesystem::path p;
         string copy;
+
+        string latest_err;
+        bool set_err(const string &err) {
+            latest_err = err;
+            return false;
+        }
     };
 }
 
@@ -352,10 +413,10 @@ namespace cbu {
         return data;
     }
 
-    inline std::string require_file(fpath path) {
+    inline std::string require_file(const char *path) {
         return require_file_path(resolve_path(path));
     }
-    inline BYTEARRAY require_file_binary(fpath path) {
+    inline BYTEARRAY require_file_binary(const char *path) {
         return require_file_binary_path(resolve_path(path));
     }
     inline void write_to_file_safe(fpath fpath,string data) {

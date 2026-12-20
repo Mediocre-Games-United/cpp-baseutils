@@ -73,7 +73,7 @@ void HTTPSAsync::run_async() {
         return;
     }
 
-    _resolver.async_resolve(host,std::format("{}",get_port(443,_req->port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
+    _resolver.async_resolve(host,std::format("{}",get_port(443,_req->uri.port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
         if (ec) {
             cbu::log_network(std::format("HTTPS async_resolve failed: {}",ec.message()));
             callback(false,Response(ResponseStatus::DNS_FAILURE,0));

@@ -39,10 +39,10 @@ void HTTP::RBase::remove_header(string header) {
 void HTTP::Request::set_timeout(F64 n) {
     timeout = n;
 }
-HTTP::Request::Request(URI uri,U16 port) : RBase(uri), port(port) {
+HTTP::Request::Request(URI uri) : RBase(uri) {
 
 }
-HTTP::GetRequest::GetRequest(URI uri,U16 port) : Request(uri,port) {
+HTTP::GetRequest::GetRequest(URI uri) : Request(uri) {
     _request.version(11); // HTTP/1.1
     _request.method(boost::beast::http::verb::get);
     _request.target(uri.path.c_str());
@@ -50,7 +50,7 @@ HTTP::GetRequest::GetRequest(URI uri,U16 port) : Request(uri,port) {
     _request.set(boost::beast::http::field::user_agent,APP_HTTP_USERAGENT);
     _request.prepare_payload();
 }
-HTTP::PostRequest::PostRequest(URI uri,string body,U16 port) : Request(uri,port) {
+HTTP::PostRequest::PostRequest(URI uri,string body) : Request(uri) {
     set_body(body);
     _request.version(11); // HTTP/1.1
     _request.method(boost::beast::http::verb::post);
@@ -149,7 +149,7 @@ public:
 
     void run_async() override {
         timer.set_baseline();
-        _resolver.async_resolve(std::string(_req.get()->uri.host),std::format("{}",get_port(80,_req.get()->port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
+        _resolver.async_resolve(std::string(_req.get()->uri.host),std::format("{}",get_port(80,_req.get()->uri.port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
             if (ec) {
                 cbu::log_network(std::format("HTTP async_resolve failed: {}",ec.message()));
                 callback(false,Response(ResponseStatus::DNS_FAILURE,0));
@@ -211,7 +211,7 @@ std::unique_ptr<HTTPBase> cbu::HTTP::get(GetRequest *req,cb callback) {
     ptr.reset(r);
     return std::move(ptr);
 }
-std::unique_ptr<HTTPBase> cbu::HTTP::post(PostRequest *req,string body,cb callback) {
+std::unique_ptr<HTTPBase> cbu::HTTP::post(PostRequest *req,cb callback) {
     cbu::log_network("Sending POST Request");
     HTTPBase *r = HTTPBase::get_schema(req->uri.schema,callback);
     r->_req.reset(req);

@@ -37,10 +37,8 @@ namespace cbu {
         };
         class Request : public RBase {
         public:
-            Request(URI uri,U16 port);
+            Request(URI uri);
             virtual ~Request() = default;
-
-            const U16 port;
 
             F64 timeout = 30;
             void set_timeout(F64 n);
@@ -51,7 +49,7 @@ namespace cbu {
 
         class GetRequest : public Request {
         public:
-            GetRequest(URI uri,U16 port = 0);
+            GetRequest(URI uri);
 
             boost::beast::http::request<boost::beast::http::empty_body> _request;
             void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) override;
@@ -59,7 +57,7 @@ namespace cbu {
         };
         class PostRequest : public Request {
         public:
-            PostRequest(URI uri,string body,U16 port = 0);
+            PostRequest(URI uri,string body);
 
             boost::beast::http::request<boost::beast::http::string_body> _request;
             void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) override;
@@ -96,7 +94,7 @@ namespace cbu {
     };
     namespace HTTP {
         std::unique_ptr<HTTPBase> get(HTTP::GetRequest *req,cb callback);
-        std::unique_ptr<HTTPBase> post(HTTP::PostRequest *req,string body,cb callback);
+        std::unique_ptr<HTTPBase> post(HTTP::PostRequest *req,cb callback);
         void poll_sync(std::unique_ptr<HTTPBase> &handle,F64 delay = 0.001);
     }
 }
