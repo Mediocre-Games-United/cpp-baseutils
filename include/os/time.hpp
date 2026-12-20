@@ -3,9 +3,10 @@
 #include "base_types.hpp"
 #include <chrono>
 
+extern Clock main_clock;
 class Timer {
 public:
-    Timer(Clock &c) : clock(c) {}
+    Timer(const Clock &c = main_clock) : clock(c) { set_baseline(); }
 
     F64 previous_delta() {
         TimePoint now = clock.now();
@@ -18,8 +19,7 @@ public:
         previous = clock.now();
     }
 private:
-    Clock &clock;
+    const Clock &clock;
     TimePoint previous;
 };
 
-extern Clock main_clock;

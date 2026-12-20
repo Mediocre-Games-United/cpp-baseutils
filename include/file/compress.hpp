@@ -15,7 +15,7 @@ namespace cbu::compress {
     };
 }
 namespace cbu::compress::gz {
-    inline BYTEARRAY compress(BYTEARRAY in,U8 lvl = 5) {
+    inline BYTEARRAY compress(const BYTEARRAY &in,U8 lvl = 5) {
         if (lvl > 9) throw error("GZ Compression failed: Invalid compression level");
         BYTEARRAY res;
 
@@ -28,7 +28,7 @@ namespace cbu::compress::gz {
         res.resize(res_size);
         return res;
     }
-    inline BYTEARRAY decompress(BYTEARRAY in,SZ buffer_size) {
+    inline BYTEARRAY decompress(const BYTEARRAY &in,SZ buffer_size) {
         BYTEARRAY res{};
         res.resize(buffer_size);
 

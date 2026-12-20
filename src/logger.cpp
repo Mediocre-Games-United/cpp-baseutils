@@ -27,6 +27,7 @@
 #endif
 
 
+static fpath latest;
 static std::thread log_thread;
 static bool log_running = false;
 static std::mutex log_buffer_mutex;
@@ -34,10 +35,13 @@ static std::string log_buffer;
 static std::fstream log_file_stream;
 
 static void log_thread_call() {
+    U8 ticks = 0;
     while (true) {
-        std::this_thread::sleep_for(std::chrono::duration<F64>(2));
-
+        std::this_thread::sleep_for(std::chrono::duration<F64>(0.1));
+        ticks ++;
         {
+            if (ticks and log_running) continue;
+
             std::lock_guard guard(log_buffer_mutex);
             if (!log_running and log_buffer.empty()) {
                 return;
@@ -45,8 +49,12 @@ static void log_thread_call() {
 
             if (log_buffer.empty()) return;
 
-            log_file_stream << log_buffer;
-            log_file_stream.flush();
+            log_file_stream = std::fstream(latest.c_str(),std::ios_base::app);
+            if (log_file_stream) {
+                log_file_stream << log_buffer;
+                log_file_stream.flush();
+                log_file_stream.close();
+            }
             log_buffer.clear();
         }
     }
@@ -59,7 +67,6 @@ static void log_txt(std::string bf) {
 }
 
 static std::string log_name;
-static fpath latest;
 
 void cbu::init_log_saving(std::string id) {
     log_running = true;
@@ -67,11 +74,12 @@ void cbu::init_log_saving(std::string id) {
     if (id.empty()) log_name = "log";
     else log_name = std::format("log_{}",id);
 
-    fpath logpath = cbu::get_parent_dir() / "logs";
+    fpath logpath = cbu::get_user_path() / "logs";
     latest = logpath / std::format("latest_{}.log",log_name);
 
     std::filesystem::create_directories(logpath);
-    log_file_stream = std::fstream(latest.c_str(),std::ios_base::out | std::ios_base::trunc);
+    log_file_stream = std::fstream(latest.c_str(),std::ios_base::trunc);
+    if (log_file_stream) log_file_stream.close();
 
     log_thread = std::thread{log_thread_call};
 }
@@ -82,11 +90,8 @@ void cbu::finish_log_saving() {
     }
     log_thread.join();
 
-    log_file_stream.flush();
-    log_file_stream.close();
-
     auto now = std::chrono::system_clock::now();
-    fpath name = cbu::get_parent_dir() / "logs" / std::format("{}_{}.log.gz",log_name,now);
+    fpath name = cbu::get_user_path() / "logs" / std::format("{}_{}.log.gz",log_name,now);
 
     BYTEARRAY stream = cbu::require_file_binary_path(latest);
     BYTEARRAY comp = cbu::compress::gz::compress(stream);

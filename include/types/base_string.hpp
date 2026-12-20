@@ -66,6 +66,17 @@ namespace cbu {
         string(SZ len,letter c) {
             data.insert(data.end(),len,c);
         }
+        string(const vector<U8> &utf8_bytes) {
+            copy = {utf8_bytes.begin(),utf8_bytes.end()};
+            try {
+                data = from_utf8(copy);
+            } catch (error err) {
+                cbu::log_error(false,std::format("string error: {}",err.what()));
+
+                data = {};
+                copy = {};
+            }
+        }
 
         template<typename X>
         static inline string to_hex(X n) {
@@ -211,6 +222,10 @@ namespace cbu {
         }
         const char *c_str() const {
             return copy.c_str();
+        }
+
+        operator vector<U8>() const {
+            return vector<U8>(copy.begin(),copy.end());
         }
 
 
