@@ -24,6 +24,7 @@ namespace cbu {
         void start_async();
         void stop();
 
+        bool log_incoming = false;
         Socket stopped;
         class Request {
         public:
@@ -38,9 +39,10 @@ namespace cbu {
         };
         class Response : public std::enable_shared_from_this<Response> {
         public:
-            Response();
+            Response(const HTTPServer *sv);
             void set_req(boost::beast::http::request<boost::beast::http::string_body> req);
 
+            bool log_incoming;
             Response *set_header(string key,string val);
             Response *set_body(string stuff);
             Response *set_json(string json);
@@ -54,6 +56,7 @@ namespace cbu {
             boost::beast::http::response<boost::beast::http::string_body> _res;
             boost::beast::http::response<boost::beast::http::file_body> _fres;
         private:
+            string path;
             boost::asio::ip::tcp::socket _socket;
         };
 

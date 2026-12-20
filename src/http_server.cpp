@@ -1,4 +1,5 @@
 #include "http_server.hpp"
+#include "logger.hpp"
 #include <boost/beast/core/error.hpp>
 #include <format>
 #include <netdb.h>
@@ -60,7 +61,7 @@ void HTTPServer::start_async() {
 void HTTPServer::do_accept() {
     if (!running) return;
 
-    auto res = std::make_shared<Response>();
+    auto res = std::make_shared<Response>(this);
 
     _acceptor.async_accept(res->socket(),
                            [this, res](boost::beast::error_code ec) {
@@ -92,6 +93,7 @@ void HTTPServer::do_accept() {
                                                                       return;
                                                                   }
 
+                                                                  if (log_incoming) cbu::log_network(std::format("Incoming HTTP request from {}@'{}'",res->socket().remote_endpoint().address().to_string(),req->target()));
                                                                   res->set_req(*req);
 
                                                                   Request parsed_request(*req);
@@ -195,12 +197,14 @@ HTTPServer::Request::Request(boost::beast::http::request<boost::beast::http::str
 }
 
 
-HTTPServer::Response::Response() : _socket(internet_io.context()) {
-
+HTTPServer::Response::Response(const HTTPServer *sv) : _socket(internet_io.context()) {
+    log_incoming = sv->log_incoming;
 }
 void HTTPServer::Response::set_req(boost::beast::http::request<boost::beast::http::string_body> req) {
     _res = {boost::beast::http::status::not_found,req.version()};
     _fres = {boost::beast::http::status::ok,req.version()};
+
+    path = std::string(req.target());
 }
 HTTPServer::Response *HTTPServer::Response::set_header(string key,string val) {
     _res.set(key.to_string(),val.to_string());
@@ -231,6 +235,7 @@ void HTTPServer::Response::send() {
     // The response must stay alive until async_write completes.
     auto self = shared_from_this();
 
+    if (log_incoming) cbu::log_network(std::format("Responding to {}@'{}' with code {}",self->_socket.remote_endpoint().address().to_string(),path,_res.result_int()));
     boost::beast::http::async_write(
         _socket, _res,
         [self](boost::beast::error_code ec, std::size_t) {
