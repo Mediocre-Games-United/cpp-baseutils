@@ -43,6 +43,7 @@ namespace cbu {
             F64 timeout = 30;
             void set_timeout(F64 n);
 
+            virtual void prepare() = 0;
             virtual void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) = 0;
             virtual void https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) = 0;
         };
@@ -52,6 +53,7 @@ namespace cbu {
             GetRequest(URI uri);
 
             boost::beast::http::request<boost::beast::http::empty_body> _request;
+            void prepare() override;
             void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) override;
             void https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) override;
         };
@@ -60,6 +62,7 @@ namespace cbu {
             PostRequest(URI uri,string body);
 
             boost::beast::http::request<boost::beast::http::string_body> _request;
+            void prepare() override;
             void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) override;
             void https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) override;
         };

@@ -107,7 +107,8 @@ void HTTPSAsync::run_async() {
                             return;
                         }
 
-                        _req.get()->https_write_async(
+                        _req->prepare();
+                        _req->https_write_async(
                             _stream,
                             [this](bool ok, Response resp) {
                                 callback(ok, resp);

@@ -29,43 +29,7 @@ namespace cbu::HTTP {
     };
     class URI {
     public:
-        inline URI(string full) {
-            string hp = "";
-            if (full.starts_with("https://")) {
-                schema = Schema::HTTPS;
-                hp = full.substr(8);
-            } else if (full.starts_with("http://")) {
-                schema = Schema::HTTP;
-                hp = full.substr(7);
-            } else if (full.starts_with("localhost")) {
-                schema = Schema::HTTP;
-                hp = full;
-            } else {
-                host = "";
-                path = "";
-                return;
-            }
-
-            SZ p;
-            if (!hp.find('/',&p)) {
-                host = hp;
-                path = "";
-                return;
-            }
-
-            host = hp.substr(0,p);
-            path = hp.substr(p);
-
-            if (host.find(':',&p)) {
-                string ports = host.substr(p + 1,host.size() - p - 1);
-                host = host.substr(0,p);
-
-                int pn = atoi(ports.c_str());
-                if (pn > 65535 or pn < 0) {
-                    port = 0;
-                } else port = pn;
-            }
-        }
+        URI(string full);
         inline URI(const char *c) : URI(string(c)) {}
         inline URI(Schema sc,string host,string path) {
             this->schema = sc;

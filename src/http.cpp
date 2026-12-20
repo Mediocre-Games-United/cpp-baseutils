@@ -42,6 +42,16 @@ void HTTP::Request::set_timeout(F64 n) {
 HTTP::Request::Request(URI uri) : RBase(uri) {
 
 }
+void HTTP::GetRequest::prepare() {
+    for (auto [key,value] : headers) {
+        _request.set(key.c_str(),value.c_str());
+    }
+}
+void HTTP::PostRequest::prepare() {
+    for (auto [key,value] : headers) {
+        _request.set(key.c_str(),value.c_str());
+    }
+}
 HTTP::GetRequest::GetRequest(URI uri) : Request(uri) {
     _request.version(11); // HTTP/1.1
     _request.method(boost::beast::http::verb::get);
@@ -149,7 +159,7 @@ public:
 
     void run_async() override {
         timer.set_baseline();
-        _resolver.async_resolve(std::string(_req.get()->uri.host),std::format("{}",get_port(80,_req.get()->uri.port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
+        _resolver.async_resolve(std::string(_req->uri.host),std::format("{}",get_port(80,_req->uri.port)),[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type res) {
             if (ec) {
                 cbu::log_network(std::format("HTTP async_resolve failed: {}",ec.message()));
                 callback(false,Response(ResponseStatus::DNS_FAILURE,0));
@@ -157,7 +167,7 @@ public:
                 return;
             }
 
-            _stream.expires_after(std::chrono::seconds((U64) _req.get()->timeout));
+            _stream.expires_after(std::chrono::seconds((U64) _req->timeout));
             _stream.async_connect(res,[this](boost::beast::error_code ec,boost::asio::ip::tcp::resolver::results_type::endpoint_type) {
                 if (ec) {
                     cbu::log_network(std::format("HTTP async_connect failed: {}",ec.message()));
@@ -166,7 +176,8 @@ public:
                     return;
                 }
 
-                _req.get()->http_write_async(_stream,[this](bool res,Response resp) {
+                _req->prepare();
+                _req->http_write_async(_stream,[this](bool res,Response resp) {
                     callback(res,resp);
                 },[this]() {
                     boost::beast::http::async_read(_stream,_buffer,_response,[this](boost::beast::error_code ec,SZ) {
@@ -180,7 +191,7 @@ public:
                         boost::beast::error_code ignored;
                         boost::system::error_code sys = _stream.socket().shutdown(boost::asio::ip::tcp::socket::shutdown_both,ignored);
 
-                        callback(true,{_req.get()->uri,_response});
+                        callback(true,{_req->uri,_response});
                     });
                 });
             });
