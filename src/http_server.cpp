@@ -1,5 +1,6 @@
 #include "http_server.hpp"
 #include <boost/beast/core/error.hpp>
+#include <format>
 #include <netdb.h>
 
 #ifdef CBU_INTERNET_ENABLED
@@ -125,11 +126,12 @@ HTTPServer::Request::Request(boost::beast::http::request<boost::beast::http::str
     }
 
     body = req.body();
-    for (const auto& field : req.base()) {
-        headers[std::string(field.name_string())] = std::string(field.value());
-    }
     full_path = std::string(req.target());
     cbu::log_verbose(std::format("Incoming request at path {}",full_path));
+    for (const auto& field : req.base()) {
+        cbu::log_verbose(std::format("Request found header {} with value {}",field.name_string(),field.value()));
+        headers[std::string(field.name_string())] = std::string(field.value());
+    }
     const auto target_view = req.target();
     const std::string_view target(target_view.data(), target_view.size());
 
