@@ -26,16 +26,30 @@ namespace cbu {
 
         bool log_incoming = false;
         Socket stopped;
-        class Request {
+        class RBase {
+        public:
+            vector<string> path;
+            umap<string,string> params;
+            string full_path;
+            umap<string,string> headers;
+        };
+        class Request : public RBase {
         public:
             Request(boost::beast::http::request<boost::beast::http::string_body> req);
 
             HTTP::Method method;
             string body;
-            vector<string> path;
-            umap<string,string> params;
-            string full_path;
-            umap<string,string> headers;
+        };
+        class UploadReq : public RBase {
+        public:
+            UploadReq();
+        };
+        class Upload : public RBase {
+        public:
+            Upload();
+            ~Upload();
+
+            fpath upload_data;
         };
         class Response : public std::enable_shared_from_this<Response> {
         public:
@@ -61,10 +75,13 @@ namespace cbu {
         };
 
     private:
+        virtual bool incoming_upload(const UploadReq &up) { return false; }
+        virtual bool upload_complete(const Upload &up) = 0;
         virtual void incoming_async(const Request &req,std::shared_ptr<Response> res) = 0;
         std::atomic<bool> running = false;
         boost::asio::ip::tcp::acceptor _acceptor;
         void do_accept();
+        void read_some();
     };
 
 

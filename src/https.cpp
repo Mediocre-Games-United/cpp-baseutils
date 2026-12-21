@@ -1,4 +1,5 @@
 #include "https.hpp"
+#include "http.hpp"
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_ENABLED
@@ -34,6 +35,18 @@ void HTTP::GetRequest::https_write_async(boost::asio::ssl::stream<boost::beast::
     });
 }
 void HTTP::PostRequest::https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) {
+    boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
+        if (ec) {
+            cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));
+            fail(false,Response(ResponseStatus::CONNECTION_CLOSED,0));
+
+            return;
+        }
+
+        next();
+    });
+}
+void HTTP::FileUpload::https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) {
     boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
         if (ec) {
             cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));

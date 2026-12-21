@@ -61,50 +61,53 @@ void HTTPServer::start_async() {
 void HTTPServer::do_accept() {
     if (!running) return;
 
-    auto res = std::make_shared<Response>(this);
+    auto res = std::make_shared<Response>(Response(this));
 
-    _acceptor.async_accept(res->socket(),
-                           [this, res](boost::beast::error_code ec) {
-                               if (ec) {
-                                   cbu::log_warn(
-                                       std::format("HTTP async_accept error: {}", ec.message()));
-                                   do_accept();
-                                   return;
-                               }
+    _acceptor.async_accept(res->socket(),[this, res](boost::beast::error_code ec) {
+        if (ec) {
+            cbu::log_warn(
+                std::format("HTTP async_accept error: {}", ec.message()));
+            do_accept();
+            return;
+        }
 
-                               cbu::log_verbose("Incoming request");
+        cbu::log_verbose("Incoming request");
 
-                               // These must remain alive until async_read completes.
-                               auto buffer = std::make_shared<boost::beast::flat_buffer>();
-                               auto req = std::make_shared<
-                               boost::beast::http::request<
-                               boost::beast::http::string_body>>();
+        // These must remain alive until async_read completes.
+        auto buffer = std::make_shared<boost::beast::flat_buffer>();
+        auto parser = std::make_shared<boost::beast::http::request_parser<boost::beast::http::buffer_body>>();
+        auto chunk = std::make_shared<std::array<char, 64 * 1024>>();
+        auto ordinary_body = std::make_shared<std::string>();
 
-                               boost::beast::http::async_read(
-                                   res->socket(), *buffer, *req,
-                                                              [this, res, buffer, req](boost::beast::error_code read_ec,
-                                                                                       std::size_t) {
-                                                                  if (read_ec) {
-                                                                      cbu::log_warn(
-                                                                          std::format("HTTP read error: {}", read_ec.message()));
+        parser->body_limit(100ULL * 1024); // Choose an appropriate limit.
 
-                                                                      boost::system::error_code ignored;
-                                                                      res->socket().close(ignored);
-                                                                      return;
-                                                                  }
+        // Start accepting another connection without blocking
+        // this I/O thread on a synchronous read.
+        do_accept();
+        boost::beast::http::async_read_header(res->socket(), *buffer, *parser,[this, res, buffer, parser](boost::beast::error_code read_ec,std::size_t) {
+            if (read_ec) {
+                cbu::log_warn(
+                    std::format("HTTP read header error: {}", read_ec.message()));
 
-                                                                  if (log_incoming) cbu::log_network(std::format("Incoming HTTP request from {}@'{}'",res->socket().remote_endpoint().address().to_string(),req->target()));
-                                                                  res->set_req(*req);
+                boost::system::error_code ignored;
+                res->socket().close(ignored);
+                return;
+            }
 
-                                                                  Request parsed_request(*req);
+            const auto& header = parser->get();
+            if (header.contains("X-Upload")) {
+                parser->body_limit(1ULL * 1024 * 1024 * 1024); // Choose an appropriate limit.
+            }
 
-                                                                  // Start accepting another connection without blocking
-                                                                  // this I/O thread on a synchronous read.
-                                                                  do_accept();
+            if (log_incoming) cbu::log_network(std::format("Incoming HTTP request from {}@'{}'",res->socket().remote_endpoint().address().to_string(),req->target()));
+            res->set_req(*req);
 
-                                                                  incoming_async(parsed_request, res);
-                                                                                       });
-                           });
+            Request parsed_request(*req);
+
+
+            incoming_async(parsed_request, res);
+        });
+    });
 }
 
 void HTTPServer::stop() {

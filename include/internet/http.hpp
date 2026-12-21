@@ -1,5 +1,6 @@
 #pragma once
 
+#include "file.hpp"
 #include "get_enabled_modules.hpp"
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_ENABLED
@@ -66,6 +67,14 @@ namespace cbu {
             void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) override;
             void https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) override;
         };
+        class FileUpload : public Request {
+            FileUpload(URI uri,fpath path);
+
+            boost::beast::http::request<boost::beast::http::file_body> _request;
+            void prepare() override;
+            void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) override;
+            void https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) override;
+        };
 
         using cb = func<void(bool,Response)>;
 
@@ -98,6 +107,7 @@ namespace cbu {
     namespace HTTP {
         std::unique_ptr<HTTPBase> get(HTTP::GetRequest *req,cb callback);
         std::unique_ptr<HTTPBase> post(HTTP::PostRequest *req,cb callback);
+        std::unique_ptr<HTTPBase> upload(HTTP::FileUpload *req,cb callback);
         void poll_sync(std::unique_ptr<HTTPBase> &handle,F64 delay = 0.001);
     }
 }

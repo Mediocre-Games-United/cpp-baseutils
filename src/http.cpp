@@ -52,6 +52,11 @@ void HTTP::PostRequest::prepare() {
         _request.set(key.c_str(),value.c_str());
     }
 }
+void HTTP::FileUpload::prepare() {
+    for (auto [key,value] : headers) {
+        _request.set(key.c_str(),value.c_str());
+    }
+}
 HTTP::GetRequest::GetRequest(URI uri) : Request(uri) {
     _request.version(11); // HTTP/1.1
     _request.method(boost::beast::http::verb::get);
@@ -68,6 +73,18 @@ HTTP::PostRequest::PostRequest(URI uri,string body) : Request(uri) {
     _request.set(boost::beast::http::field::host,uri.host.c_str());
     _request.set(boost::beast::http::field::user_agent,APP_HTTP_USERAGENT);
     _request.body() = body.c_str();
+    _request.prepare_payload(); // sets Content-Length
+}
+HTTP::FileUpload::FileUpload(URI uri,fpath path) : Request(uri) {
+    set_body(body);
+    _request.version(11); // HTTP/1.1
+    _request.method(boost::beast::http::verb::post);
+    _request.target(uri.path.c_str());
+    _request.set(boost::beast::http::field::host,uri.host.c_str());
+    _request.set(boost::beast::http::field::user_agent,APP_HTTP_USERAGENT);
+    _request.set(boost::beast::http::field::content_type, "application/octet-stream");
+    boost::beast::error_code ec;
+    _request.body().open(path.c_str(),boost::beast::file_mode::scan,ec);
     _request.prepare_payload(); // sets Content-Length
 }
 
@@ -138,6 +155,18 @@ void HTTP::GetRequest::http_write_async(boost::beast::tcp_stream &stream,func<vo
 }
 
 void HTTP::PostRequest::http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) {
+    boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
+        if (ec) {
+            cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));
+            fail(false,Response(ResponseStatus::CONNECTION_CLOSED,0));
+
+            return;
+        }
+
+        next();
+    });
+}
+void HTTP::FileUpload::http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) {
     boost::beast::http::async_write(stream,_request,[this,fail,next](boost::beast::error_code ec,SZ) {
         if (ec) {
             cbu::log_network(std::format("HTTP async_write failed: {}",ec.message()));
