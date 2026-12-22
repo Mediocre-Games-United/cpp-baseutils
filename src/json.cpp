@@ -240,6 +240,7 @@ namespace {
             if (!parse_value(pos, raw, value))
                 return false;
 
+            cbu::log_debug(std::format("Parsed object value with key {}",key));
             out[key] = value;
 
             skip_whitespace(pos, raw);

@@ -107,6 +107,7 @@ namespace cbu {
 
         std::mutex state_lock;
         bool _res_success;
+        bool _res_completed = false;
         std::unique_ptr<HTTP::Response> _res = NULL;
         boost::beast::http::response<boost::beast::http::string_body> _response;
     };

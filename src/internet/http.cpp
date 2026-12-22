@@ -106,7 +106,7 @@ HTTPBase::HTTPBase(HTTP::cb callback) : _resolver(boost::asio::make_strand(inter
 }
 HTTPBase::~HTTPBase() {
     std::lock_guard lock(state_lock);
-    if (!_res) cbu::log_error(true,"HTTPRequest destroyed before finishing");
+    if (!_res_completed) cbu::log_error(true,"HTTPRequest destroyed before finishing");
 }
 
 void HTTPBase::set_autotrigger() {
@@ -120,6 +120,9 @@ void HTTPBase::callback(bool success,Response res) {
     if (_autotrigger) {
         rs();
         if (_callback) _callback(success,res);
+
+        _res_completed = true;
+        delete this;
         return;
     }
 
@@ -128,6 +131,7 @@ void HTTPBase::callback(bool success,Response res) {
     res.set_request_time(timer.previous_delta());
     _res.reset(new Response(res));
     _res_success = success;
+    _res_completed = true;
 
     rs();
 }
