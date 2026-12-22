@@ -75,6 +75,12 @@ namespace cbu {
                 val = valuetype::array;
             }
 
+            void set_obj_val(const string &key,const token &tk) {
+                object[key] = tk;
+            }
+            void add_array_val(const token &tk) {
+                array.push_back(tk);
+            }
         private:
             void reset() {
                 val = valuetype::null;

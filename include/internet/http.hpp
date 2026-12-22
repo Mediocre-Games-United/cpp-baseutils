@@ -67,6 +67,10 @@ namespace cbu {
             void http_write_async(boost::beast::tcp_stream &stream,func<void(bool,Response)> fail,func<void()> next) override;
             void https_write_async(boost::asio::ssl::stream<boost::beast::tcp_stream> &stream,func<void(bool,Response)> fail,func<void()> next) override;
         };
+        class PutRequest : public PostRequest {
+        public:
+            PutRequest(URI uri,string body);
+        };
         class FileUpload : public Request {
             FileUpload(URI uri,fpath path);
 
@@ -89,7 +93,6 @@ namespace cbu {
         static HTTPBase *get_schema(HTTP::Schema sc,HTTP::cb callback);
         virtual void run_async() = 0;
     protected:
-
         HTTPBase(HTTP::cb);
         HTTP::cb _callback = NULL;
         void callback(bool,HTTP::Response);
@@ -105,8 +108,9 @@ namespace cbu {
         boost::beast::http::response<boost::beast::http::string_body> _response;
     };
     namespace HTTP {
-        std::unique_ptr<HTTPBase> get(HTTP::GetRequest *req,cb callback);
-        std::unique_ptr<HTTPBase> post(HTTP::PostRequest *req,cb callback);
+        std::unique_ptr<HTTPBase> send(HTTP::GetRequest *req,cb callback);
+        std::unique_ptr<HTTPBase> send(HTTP::PostRequest *req,cb callback);
+        std::unique_ptr<HTTPBase> send(HTTP::PutRequest *req,cb callback);
         std::unique_ptr<HTTPBase> upload(HTTP::FileUpload *req,cb callback);
         void poll_sync(std::unique_ptr<HTTPBase> &handle,F64 delay = 0.001);
     }

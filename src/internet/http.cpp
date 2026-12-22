@@ -75,6 +75,9 @@ HTTP::PostRequest::PostRequest(URI uri,string body) : Request(uri) {
     _request.body() = body.c_str();
     _request.prepare_payload(); // sets Content-Length
 }
+HTTP::PutRequest::PutRequest(URI uri,string body) : PostRequest(uri,body) {
+    _request.method(boost::beast::http::verb::put);
+}
 HTTP::FileUpload::FileUpload(URI uri,fpath path) : Request(uri) {
     set_body(body);
     _request.version(11); // HTTP/1.1
@@ -241,7 +244,7 @@ HTTPBase *HTTPBase::get_schema(Schema sc,cb callback) {
         }
     }
 }
-std::unique_ptr<HTTPBase> cbu::HTTP::get(GetRequest *req,cb callback) {
+std::unique_ptr<HTTPBase> cbu::HTTP::send(GetRequest *req,cb callback) {
     cbu::log_network("Sending GET Request");
     HTTPBase *r = HTTPBase::get_schema(req->uri.schema,callback);
     r->_req.reset(req);
@@ -251,8 +254,18 @@ std::unique_ptr<HTTPBase> cbu::HTTP::get(GetRequest *req,cb callback) {
     ptr.reset(r);
     return std::move(ptr);
 }
-std::unique_ptr<HTTPBase> cbu::HTTP::post(PostRequest *req,cb callback) {
+std::unique_ptr<HTTPBase> cbu::HTTP::send(PostRequest *req,cb callback) {
     cbu::log_network("Sending POST Request");
+    HTTPBase *r = HTTPBase::get_schema(req->uri.schema,callback);
+    r->_req.reset(req);
+    r->run_async();
+
+    std::unique_ptr<HTTPBase> ptr = NULL;
+    ptr.reset(r);
+    return std::move(ptr);
+}
+std::unique_ptr<HTTPBase> cbu::HTTP::send(PutRequest *req,cb callback) {
+    cbu::log_network("Sending PUT Request");
     HTTPBase *r = HTTPBase::get_schema(req->uri.schema,callback);
     r->_req.reset(req);
     r->run_async();

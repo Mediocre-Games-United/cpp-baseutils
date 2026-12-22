@@ -8,6 +8,12 @@ cbu::HTTP::URI::URI(string full) {
     } else if (full.starts_with("http://")) {
         schema = Schema::HTTP;
         hp = full.substr(7);
+    } else if (full.starts_with("wss://")) {
+        schema = Schema::HTTPS;
+        hp = full.substr(6);
+    } else if (full.starts_with("ws://")) {
+        schema = Schema::HTTP;
+        hp = full.substr(5);
     } else {
         schema = Schema::HTTP;
         hp = full;
