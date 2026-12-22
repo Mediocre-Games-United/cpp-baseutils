@@ -30,13 +30,13 @@ namespace cbu {
             std::string msg_str;
             BYTEARRAY msg_bytes;
         };
-        using ccb = func<void(bool)>;
+        using ccb = func<void(bool did_connect,bool did_disconnect)>;
         using cb = func<void(Response)>;
     }
 
     class WSBase {
     public:
-        virtual ~WSBase();
+        virtual ~WSBase() = default;
 
         static WSBase *get_schema(HTTP::Schema sc,WS::ccb connect_callback,WS::cb callback);
         virtual void connect_async() = 0;
@@ -44,19 +44,25 @@ namespace cbu {
 
         inline void set_uri(const HTTP::URI &uri) { this->uri = uri; }
 
+        void send_async(const std::string &msg);
         void wait_async();
     protected:
+        void on_write();
+        virtual void do_write(const std::string &msg) = 0;
+
         WSBase(WS::ccb,WS::cb);
         WS::cb _callback = NULL;
         WS::ccb _connect_callback = NULL;
         void callback(WS::Response);
         void connect(bool);
+        void disconnect();
 
         Timer timer{main_clock};
 
         boost::asio::ip::tcp::resolver _resolver;
         boost::beast::flat_buffer _buffer;
-        std::counting_semaphore<> _async_completed;
+        bool _async_waiting = false;
+        std::binary_semaphore _async_completed{0};
         std::mutex state_lock;
         SZ _async_count = 0;
 
@@ -65,6 +71,10 @@ namespace cbu {
 
         HTTP::URI uri;
         bool is_connected = false;
+
+        bool _is_writing = false;
+        std::mutex _write_lock;
+        queue<std::string> _write_queue;
     };
 
     namespace WS {
@@ -81,6 +91,7 @@ namespace cbu::detail {
 
         void connect_async() override;
         void close_async() override;
+        void do_write(const std::string &msg) override;
         boost::beast::websocket::stream<boost::asio::ssl::stream<boost::beast::tcp_stream>> _stream;
     private:
         void on_read();

@@ -2,6 +2,7 @@
 #include "internet.hpp"
 #include <boost/beast/core/error.hpp>
 #include <boost/beast/websocket/stream_base.hpp>
+#include <boost/beast/websocket/ssl.hpp>
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_WS_ENABLED
@@ -82,16 +83,50 @@ void WSSAsync::connect_async() {
     });
 }
 void WSSAsync::on_read() {
+    start_async();
     _stream.async_read(_buffer,[this](boost::beast::error_code ec,SZ) {
+        if (ec) {
+            cbu::log_network(std::format("WSS async_read failed: {}",ec.message()));
+
+            end_async();
+            disconnect();
+            return;
+        }
         std::string message = boost::beast::buffers_to_string(_buffer.data());
 
         _buffer.consume(_buffer.size());
         on_read();
 
         callback(WS::Response(message));
+        end_async();
     });
 }
+void WSSAsync::close_async() {
+    if (!is_connected) return;
+    start_async();
+    _stream.async_close(boost::beast::websocket::close_code::normal,[this](boost::beast::error_code ec) {
+        if (ec) {
+            cbu::log_network(std::format("WSS async_read failed: {}",ec.message()));
 
+        }
+        end_async();
+    });
+}
+void WSSAsync::do_write(const std::string &msg) {
+    start_async();
+    _stream.async_write(boost::asio::buffer(msg),[this](boost::beast::error_code ec,SZ) {
+        if (ec) {
+            cbu::log_network(std::format("WSS async_write failed: {}",ec.message()));
+
+            end_async();
+            disconnect();
+            return;
+        }
+
+        end_async();
+        on_write();
+    });
+}
 
 #endif
 #endif
