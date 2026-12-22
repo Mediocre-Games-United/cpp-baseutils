@@ -31,6 +31,7 @@ namespace cbu::HTTP {
     public:
         URI(string full);
         inline URI(const char *c) : URI(string(c)) {}
+        inline URI(std::string c) : URI(string(c)) {}
         inline URI(Schema sc,string host,string path) {
             this->schema = sc;
             this->host = host;

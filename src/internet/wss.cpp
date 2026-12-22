@@ -1,3 +1,4 @@
+#include "logger.hpp"
 #include "websocket.hpp"
 #include "internet.hpp"
 #include <boost/beast/core/error.hpp>
@@ -75,6 +76,7 @@ void WSSAsync::connect_async() {
                         return;
                     }
 
+                    boost::beast::get_lowest_layer(_stream).expires_never();
                     connect(true);
                     on_read();
                 });
@@ -85,6 +87,13 @@ void WSSAsync::connect_async() {
 void WSSAsync::on_read() {
     start_async();
     _stream.async_read(_buffer,[this](boost::beast::error_code ec,SZ) {
+        if (ec == boost::beast::websocket::error::closed) {
+            cbu::log_network(std::format("WSS async_read closed with code {} - {}",_stream.reason().code,_stream.reason().reason.c_str()));
+
+            end_async();
+            disconnect();
+            return;
+        }
         if (ec) {
             cbu::log_network(std::format("WSS async_read failed: {}",ec.message()));
 
@@ -106,7 +115,7 @@ void WSSAsync::close_async() {
     start_async();
     _stream.async_close(boost::beast::websocket::close_code::normal,[this](boost::beast::error_code ec) {
         if (ec) {
-            cbu::log_network(std::format("WSS async_read failed: {}",ec.message()));
+            cbu::log_network(std::format("WSS async_close failed: {}",ec.message()));
 
         }
         end_async();
@@ -123,6 +132,7 @@ void WSSAsync::do_write(const std::string &msg) {
             return;
         }
 
+        cbu::log_debug("Write succesful");
         end_async();
         on_write();
     });

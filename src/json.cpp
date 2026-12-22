@@ -464,8 +464,16 @@ namespace {
                                                                  return tk.get_bool() ? "true" : "false";
 
                                                              case json::token::valuetype::number:
+                                                             {
                                                                  cbu::log_verbose("Stringifying number");
-                                                                 return std::to_string(tk.get_number());
+
+                                                                 double value = tk.get_number();
+
+                                                                 if (std::isfinite(value) && std::floor(value) == value)
+                                                                     return std::to_string(static_cast<S64>(value));
+
+                                                                 return std::to_string(value);
+                                                             }
 
                                                              case json::token::valuetype::array:
                                                                  cbu::log_verbose("Stringifying array");

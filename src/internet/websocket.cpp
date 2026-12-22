@@ -1,5 +1,7 @@
 #include "websocket.hpp"
 #include "internet.hpp"
+#include "logger.hpp"
+#include <format>
 
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_WS_ENABLED
@@ -27,6 +29,7 @@ void cbu::WSBase::end_async() {
 void cbu::WSBase::wait_async() {
     {
         std::lock_guard lock(state_lock);
+        if (!_async_count) return;
         _async_waiting = true;
     }
 
@@ -52,6 +55,7 @@ void WSBase::send_async(const std::string &msg) {
     }
 
     _is_writing = true;
+    cbu::log_debug(std::format("WS sending msg '{}'",msg));
     do_write(msg);
 }
 void WSBase::on_write() {
@@ -61,7 +65,9 @@ void WSBase::on_write() {
         return;
     }
 
-    do_write(_write_queue.front());
+    const auto &ref = _write_queue.front();
+    cbu::log_debug(std::format("WS sending msg '{}'",ref));
+    do_write(ref);
     _write_queue.pop();
 }
 

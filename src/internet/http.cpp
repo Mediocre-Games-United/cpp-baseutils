@@ -109,15 +109,27 @@ HTTPBase::~HTTPBase() {
     if (!_res) cbu::log_error(true,"HTTPRequest destroyed before finishing");
 }
 
+void HTTPBase::set_autotrigger() {
+    _autotrigger = true;
+}
 void HTTPBase::callback(bool success,Response res) {
+    auto rs = [&res,success]() {
+        if (!success) cbu::log_network(std::format("HTTP Request failed"));
+        else cbu::log_network(std::format("HTTP Request succesful in {}",os_format_time(res.request_time)));
+    };
+    if (_autotrigger) {
+        rs();
+        if (_callback) _callback(success,res);
+        return;
+    }
+
     std::lock_guard lock(state_lock);
     _req.reset();
     res.set_request_time(timer.previous_delta());
     _res.reset(new Response(res));
     _res_success = success;
 
-    if (!success) cbu::log_network(std::format("HTTP Request failed"));
-    else cbu::log_network(std::format("HTTP Request succesful in {}",os_format_time(res.request_time)));
+    rs();
 }
 
 void cbu::HTTP::poll_sync(std::unique_ptr<HTTPBase> &handle,F64 delay) {

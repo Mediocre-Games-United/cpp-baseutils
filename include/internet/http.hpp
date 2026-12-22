@@ -92,6 +92,8 @@ namespace cbu {
         std::unique_ptr<HTTP::Request> _req = NULL;
         static HTTPBase *get_schema(HTTP::Schema sc,HTTP::cb callback);
         virtual void run_async() = 0;
+
+        void set_autotrigger();
     protected:
         HTTPBase(HTTP::cb);
         HTTP::cb _callback = NULL;
@@ -99,6 +101,7 @@ namespace cbu {
 
         Timer timer{main_clock};
 
+        bool _autotrigger = false;
         boost::asio::ip::tcp::resolver _resolver;
         boost::beast::flat_buffer _buffer;
 
