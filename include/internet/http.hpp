@@ -2,6 +2,7 @@
 
 #include "file.hpp"
 #include "get_enabled_modules.hpp"
+#include "json.hpp"
 #ifdef CBU_INTERNET_ENABLED
 #ifdef CBU_HTTP_ENABLED
 
@@ -61,6 +62,9 @@ namespace cbu {
         class PostRequest : public Request {
         public:
             PostRequest(URI uri,string body);
+            inline PostRequest(URI uri,cbu::json body) : PostRequest(uri,body.to_string()) {
+                set_header("Content-Type","application/json");
+            }
 
             boost::beast::http::request<boost::beast::http::string_body> _request;
             void prepare() override;
@@ -70,6 +74,9 @@ namespace cbu {
         class PutRequest : public PostRequest {
         public:
             PutRequest(URI uri,string body);
+            inline PutRequest(URI uri,cbu::json body) : PutRequest(uri,body.to_string()) {
+                set_header("Content-Type","application/json");
+            }
         };
         class FileUpload : public Request {
             FileUpload(URI uri,fpath path);

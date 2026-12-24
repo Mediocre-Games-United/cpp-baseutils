@@ -1,5 +1,6 @@
 #include "json.hpp"
 #include "base_string.hpp"
+#include "json_validator.hpp"
 #include "logger.hpp"
 
 #include <cstdlib>
@@ -507,4 +508,52 @@ const bool json::from_string(const string &raw) {
 
 const string json::to_string() const {
     return string(stringify_value(main));
+}
+
+
+JSV::JSV(const json &obj) : JSV(obj.main) {}
+JSV::JSV(const umap<string,json::token> &obj) : JSV(json::token(obj)) {}
+JSV::JSV(const json::token &tk) : _is_valid(true), _token(tk) {}
+
+
+const JSV &JSV::_invalid() const {
+    _is_valid = false;
+    return *this;
+}
+JSV JSV::sub(const string &key) const {
+    if (!_is_valid) return *this;
+    if (!_token.is_object()) return _invalid();
+    if (!_token.get_object().contains(key)) return _invalid();
+
+    return JSV(_token.get_object().at(key));
+}
+bool JSV::get_object(const string &key,umap<string,cbu::json::token> *map) const {
+    if (!_token.is_object()) return false;
+
+    *map = _token.get_object();
+    return true;
+}
+bool JSV::get_array(const string &key,vector<cbu::json::token> *vec) const {
+    if (!_token.is_array()) return false;
+
+    *vec = _token.get_array();
+    return true;
+}
+bool JSV::get_string(const string &key,string *str) const {
+    if (!_token.is_string()) return false;
+
+    *str = _token.get_string();
+    return true;
+}
+bool JSV::get_number(const string &key,F64 *n) const {
+    if (!_token.is_number()) return false;
+
+    *n = _token.get_number();
+    return true;
+}
+bool JSV::get_bool(const string &key,bool *b) const {
+    if (!_token.is_boolean()) return false;
+
+    *b = _token.get_bool();
+    return true;
 }

@@ -141,6 +141,7 @@ namespace cbu {
         inline const X from_hex() const {
             return from_hex<X>(*this);
         }
+        SZ to_switch() const;
 
 
         bool operator==(const string &other) const {
@@ -512,6 +513,11 @@ namespace cbu {
         : hash_index(hash(s)) {}
         StringName(const string& s) noexcept
         : hash_index(hash(s.to_utf8())) {}
+
+        constexpr operator SZ() const {
+            return hash_index;
+        }
+        constexpr inline SZ to_switch() const { return hash_index; }
 
         constexpr bool operator==(const StringName& other) const noexcept {
             return hash_index == other.hash_index;
