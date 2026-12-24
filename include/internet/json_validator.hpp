@@ -22,6 +22,6 @@ namespace cbu {
     private:
         const JSV &_invalid() const;
         mutable bool _is_valid = true;
-        const json::token &_token;
+        mutable json::token _token;
     };
 }

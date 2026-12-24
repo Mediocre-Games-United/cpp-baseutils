@@ -4,6 +4,7 @@
 #include "logger.hpp"
 
 #include <cstdlib>
+#include <format>
 #include <string>
 #include <utility>
 
@@ -515,6 +516,10 @@ JSV::JSV(const json &obj) : JSV(obj.main) {}
 JSV::JSV(const umap<string,json::token> &obj) : JSV(json::token(obj)) {}
 JSV::JSV(const json::token &tk) : _is_valid(true), _token(tk) {}
 
+static bool fail(string msg) {
+    cbu::log_warn(std::format("JSON validator error: {}",msg));
+    return false;
+}
 
 const JSV &JSV::_invalid() const {
     _is_valid = false;
@@ -528,32 +533,42 @@ JSV JSV::sub(const string &key) const {
     return JSV(_token.get_object().at(key));
 }
 bool JSV::get_object(const string &key,umap<string,cbu::json::token> *map) const {
-    if (!_token.is_object()) return false;
+    if (!_token.is_object()) return fail("token is not an object");
+    if (!_token.get_object().contains(key)) return fail(std::format("object doesn't contain '{}'",key));
+    if (!_token.get_object().at(key).is_object()) return fail(std::format("'{}' is not an object",key));
 
-    *map = _token.get_object();
+    *map = _token.get_object().at(key).get_object();
     return true;
 }
 bool JSV::get_array(const string &key,vector<cbu::json::token> *vec) const {
-    if (!_token.is_array()) return false;
+    if (!_token.is_object()) return fail("token is not an object");
+    if (!_token.get_object().contains(key)) return fail(std::format("object doesn't contain '{}'",key));
+    if (!_token.get_object().at(key).is_array()) return fail(std::format("'{}' is not an array",key));
 
-    *vec = _token.get_array();
+    *vec = _token.get_object().at(key).get_array();
     return true;
 }
 bool JSV::get_string(const string &key,string *str) const {
-    if (!_token.is_string()) return false;
+    if (!_token.is_object()) return fail("token is not an object");
+    if (!_token.get_object().contains(key)) return fail(std::format("object doesn't contain '{}'",key));
+    if (!_token.get_object().at(key).is_string()) return fail(std::format("'{}' is not a string",key));
 
-    *str = _token.get_string();
+    *str = _token.get_object().at(key).get_string();
     return true;
 }
 bool JSV::get_number(const string &key,F64 *n) const {
-    if (!_token.is_number()) return false;
+    if (!_token.is_object()) return fail("token is not an object");
+    if (!_token.get_object().contains(key)) return fail(std::format("object doesn't contain '{}'",key));
+    if (!_token.get_object().at(key).is_number()) return fail(std::format("'{}' is not a number",key));
 
-    *n = _token.get_number();
+    *n = _token.get_object().at(key).get_number();
     return true;
 }
 bool JSV::get_bool(const string &key,bool *b) const {
-    if (!_token.is_boolean()) return false;
+    if (!_token.is_object()) return fail("token is not an object");
+    if (!_token.get_object().contains(key)) return fail(std::format("object doesn't contain '{}'",key));
+    if (!_token.get_object().at(key).is_boolean()) return fail(std::format("'{}' is not a boolean",key));
 
-    *b = _token.get_bool();
+    *b = _token.get_object().at(key).get_bool();
     return true;
 }
